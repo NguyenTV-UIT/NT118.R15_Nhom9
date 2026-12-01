@@ -35,8 +35,7 @@ backend/
 │   ├── utils/
 │   ├── app.js               # khai báo middleware + routes
 │   └── server.js            # khởi động HTTP server + WebSocket
-├── uploads/                 # ảnh người dùng (không commit)
-└── docker-compose.yml       # MySQL cho dev (tuỳ chọn)
+└── uploads/                 # ảnh người dùng (không commit)
 ```
 
 Mỗi module chia 4 file: `routes` → `validation` → `controller` → `service` (SQL nằm ở service).
@@ -51,7 +50,6 @@ cd backend
 npm install
 cp .env.example .env          # rồi sửa DB_USER, DB_PASSWORD, JWT_ACCESS_SECRET
 
-# Có Docker thì bật MySQL bằng:  docker compose up -d
 npm run db:reset              # tạo bảng + seed dữ liệu mẫu
 npm run dev                   # chạy có auto-reload, mặc định http://localhost:3000
 ```

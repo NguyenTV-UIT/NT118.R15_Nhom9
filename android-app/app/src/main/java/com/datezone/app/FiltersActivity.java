@@ -31,7 +31,6 @@ public class FiltersActivity extends AppCompatActivity {
     private final java.util.Set<String> selectedInterestIds = new java.util.HashSet<>();
 
     private MaterialButtonToggleGroup groupGender;
-    private ChipGroup groupOrientation;
     private Slider sliderDistance;
     private RangeSlider sliderAge;
     private RangeSlider sliderHeight;
@@ -139,11 +138,7 @@ public class FiltersActivity extends AppCompatActivity {
     }
 
     private void disableUnavailableFilters() {
-        // Hồ sơ trên máy chủ chưa có xu hướng tính dục / quận huyện nên 3 mục này vẫn tắt.
-        setEnabledRecursively(groupOrientation, false);
-        setEnabledRecursively(findViewById(R.id.btnFiltersLocation), false);
-        setEnabledRecursively(findViewById(R.id.groupFiltersDistancePresets), false);
-        trackAdvancedFilters();
+         trackAdvancedFilters();
     }
 
     // Bộ lọc nâng cao (chiều cao, cân nặng, mục tiêu, cung hoàng đạo, lối sống, học vấn) đã có trên máy chủ
@@ -315,7 +310,6 @@ public class FiltersActivity extends AppCompatActivity {
 
     private void initViews() {
         groupGender = findViewById(R.id.groupFiltersGender);
-        groupOrientation = findViewById(R.id.groupFiltersOrientation);
         sliderDistance = findViewById(R.id.sliderFiltersDistance);
         sliderAge = findViewById(R.id.sliderFiltersAge);
         sliderHeight = findViewById(R.id.sliderFiltersHeight);
@@ -668,10 +662,6 @@ public class FiltersActivity extends AppCompatActivity {
         touchedGroups.clear();
         if (groupGender != null) {
             groupGender.check(R.id.btnFiltersWomen);
-        }
-
-        if (groupOrientation != null) {
-            groupOrientation.check(R.id.chipFiltersStraight);
         }
 
         if (sliderDistance != null) {

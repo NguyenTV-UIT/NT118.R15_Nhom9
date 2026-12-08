@@ -393,6 +393,37 @@
 
     </androidx.core.widget.NestedScrollView>
 
+    <!-- Vùng chứa Nút Gợi ý trả lời AI Assistant (ngay trên ô nhập, lệch phải) -->
+    <LinearLayout
+        android:id="@+id/layoutAiAssistantContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="end"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAiAssistantSuggest"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:text="Gợi ý trả lời"
+            android:textColor="#5B3FD6"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            app:backgroundTint="#EFEBFF"
+            app:cornerRadius="22dp"
+            app:icon="@drawable/ic_ai_star"
+            app:iconGravity="textStart"
+            app:iconPadding="6dp"
+            app:iconSize="18dp"
+            app:iconTint="#5B3FD6"
+            app:strokeWidth="0dp"
+            app:elevation="0dp" />
+
+    </LinearLayout>
+
     <!-- Thanh nhập tin nhắn ở đáy -->
     <LinearLayout
         android:id="@+id/chatInputBar"

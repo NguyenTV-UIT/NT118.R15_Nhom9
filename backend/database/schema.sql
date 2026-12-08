@@ -137,6 +137,8 @@ CREATE TABLE preferences (
   min_age          TINYINT UNSIGNED NOT NULL DEFAULT 18,
   max_age          TINYINT UNSIGNED NOT NULL DEFAULT 35,
   max_distance_km  SMALLINT UNSIGNED NOT NULL DEFAULT 50,
+  min_height       SMALLINT UNSIGNED NULL,               -- khoảng chiều cao mong muốn (cm): chỉ cộng điểm gợi ý
+  max_height       SMALLINT UNSIGNED NULL,
   CONSTRAINT fk_pref_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -291,8 +293,11 @@ CREATE TABLE user_taste (
   age_mean         DECIMAL(5,2)  NULL,                -- tuổi trung bình của người đã like
   age_std          DECIMAL(5,2)  NULL,
   distance_mean    DECIMAL(7,2)  NULL,                -- khoảng cách trung bình (km) của người đã like
+  height_mean      DECIMAL(5,2)  NULL,                -- chiều cao trung bình (cm) của người đã like
+  height_std       DECIMAL(5,2)  NULL,
   interest_affinity JSON         NULL,                -- {"<interestId>": độ ưa thích -1..1}
-  weights          JSON          NULL,                -- trọng số cá nhân {"interests":..,"distance":..,"age":..}
+  goal_affinity    JSON          NULL,                -- {"<mục tiêu hẹn hò>": độ ưa thích -1..1}
+  weights          JSON          NULL,                -- trọng số cá nhân {"interests":..,"goal":..,"height":..,"v":2,"mix":{..}}
   updated_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_taste_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

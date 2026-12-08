@@ -112,7 +112,7 @@ async function getMe(userId) {
   const [row] = await db.query(
     `SELECT u.id, u.email, u.email_verified_at, u.phone, u.role, u.created_at, u.push_enabled, u.password_changed_at,
             ${PUBLIC_PROFILE_COLUMNS}, p.latitude, p.longitude, p.weight_kg, p.completed_at,
-            pr.interested_in, pr.min_age, pr.max_age, pr.max_distance_km
+            pr.interested_in, pr.min_age, pr.max_age, pr.max_distance_km, pr.min_height, pr.max_height
        FROM users u
        JOIN profiles p ON p.user_id = u.id
        LEFT JOIN preferences pr ON pr.user_id = u.id
@@ -144,6 +144,8 @@ async function getMe(userId) {
       minAge: row.min_age,
       maxAge: row.max_age,
       maxDistanceKm: row.max_distance_km,
+      minHeight: row.min_height ?? null,
+      maxHeight: row.max_height ?? null,
     },
     // Các công tắc ở màn Cài đặt (đổi bằng PUT /users/me/settings)
     settings: {
@@ -238,6 +240,8 @@ const PREFERENCE_FIELDS = {
   minAge: 'min_age',
   maxAge: 'max_age',
   maxDistanceKm: 'max_distance_km',
+  minHeight: 'min_height',
+  maxHeight: 'max_height',
 };
 
 async function updateColumns(table, mapping, userId, data) {
@@ -259,10 +263,18 @@ async function updateProfile(userId, data) {
 }
 
 async function updatePreferences(userId, data) {
-  const [current] = await db.query('SELECT min_age, max_age FROM preferences WHERE user_id = ?', [userId]);
+  const [current] = await db.query('SELECT min_age, max_age, min_height, max_height FROM preferences WHERE user_id = ?', [
+    userId,
+  ]);
   const minAge = data.minAge ?? current?.min_age;
   const maxAge = data.maxAge ?? current?.max_age;
   if (minAge > maxAge) throw ApiError.badRequest('minAge phải nhỏ hơn hoặc bằng maxAge');
+  // null = bỏ giới hạn đầu đó; undefined = giữ giá trị đang lưu
+  const minHeight = data.minHeight !== undefined ? data.minHeight : current?.min_height;
+  const maxHeight = data.maxHeight !== undefined ? data.maxHeight : current?.max_height;
+  if (minHeight != null && maxHeight != null && Number(minHeight) > Number(maxHeight)) {
+    throw ApiError.badRequest('minHeight phải nhỏ hơn hoặc bằng maxHeight');
+  }
 
   await db.query('INSERT IGNORE INTO preferences (user_id) VALUES (?)', [userId]);
   await updateColumns('preferences', PREFERENCE_FIELDS, userId, data);

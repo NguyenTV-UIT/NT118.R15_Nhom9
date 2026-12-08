@@ -137,15 +137,20 @@ async function simulate(label, email, rule) {
   console.log('\n  Gu đã học:');
   if (summary.preferredAge) console.log(`   - Tuổi hay like: ${summary.preferredAge.mean} ± ${summary.preferredAge.std}`);
   if (summary.preferredDistanceKm != null) console.log(`   - Khoảng cách hay like: ~${summary.preferredDistanceKm} km`);
+  if (summary.preferredHeight) console.log(`   - Chiều cao hay like: ${summary.preferredHeight.mean} ± ${summary.preferredHeight.std} cm`);
+  if (summary.goalAffinity.length) {
+    console.log(`   - Mục tiêu hẹn hò hay like: ${summary.goalAffinity.filter((g) => g.affinity > 0).map((g) => `${g.label} (+${g.affinity})`).join(', ') || '—'}`);
+  }
   if (summary.likedInterests.length) {
     console.log(`   - Sở thích ưa thích: ${summary.likedInterests.slice(0, 3).map((x) => `${x.name} (+${x.affinity})`).join(', ')}`);
   }
   const w = summary.weights;
   if (w.personal) {
     console.log(
-      `   - Trọng số: sở thích ${w.default.interests}→${w.personal.interests}, khoảng cách ${w.default.distance}→${w.personal.distance}, tuổi ${w.default.age}→${w.personal.age}`,
+      `   - Trọng số: sở thích ${w.default.interests}→${w.personal.interests}, khoảng cách ${w.default.distance}→${w.personal.distance}, tuổi ${w.default.age}→${w.personal.age}, mục tiêu ${w.default.goal}→${w.personal.goal}, lối sống ${w.default.lifestyle}→${w.personal.lifestyle}, chiều cao ${w.default.height}→${w.personal.height}`,
     );
-    console.log(`   - Tỉ trọng điểm gu: tuổi ${w.tasteMix.age}, khoảng cách ${w.tasteMix.distance}, sở thích ${w.tasteMix.interests}`);
+    const r2 = (x) => Math.round(x * 100) / 100;
+    console.log(`   - Tỉ trọng điểm gu: tuổi ${r2(w.tasteMix.age)}, khoảng cách ${r2(w.tasteMix.distance)}, chiều cao ${r2(w.tasteMix.height)}, sở thích ${r2(w.tasteMix.interests)}, mục tiêu ${r2(w.tasteMix.goal)}`);
   }
   return { label, before: hitsBefore, after: hitsAfter, total: after.items.length };
 }

@@ -4,10 +4,11 @@
  * Dữ liệu: bảng swipes (like / superlike = thích, pass = không thích).
  * Kết quả lưu ở bảng user_taste, tính lại sau mỗi RECOMPUTE_EVERY lượt quẹt.
  *
- * Mức 1 - Gu: tuổi trung bình & độ lệch, khoảng cách trung bình của người đã like,
- *         độ ưa thích từng sở thích (sở thích nào xuất hiện ở người mình like nhiều hơn mức bình thường).
- * Mức 2 - Trọng số riêng: với mỗi yếu tố (sở thích chung, khoảng cách, tuổi), so độ phù hợp trung bình
- *         của người đã like với người đã pass. Chênh lệch càng lớn -> yếu tố đó càng quan trọng với người này.
+ * Mức 1 - Gu: tuổi, chiều cao trung bình & độ lệch, khoảng cách trung bình của người đã like,
+ *         độ ưa thích từng sở thích và từng mục tiêu hẹn hò (xuất hiện ở người mình like nhiều hơn mức bình thường).
+ * Mức 2 - Trọng số riêng: với mỗi yếu tố (sở thích chung, khoảng cách, tuổi, mục tiêu hẹn hò, lối sống,
+ *         chiều cao), so độ phù hợp trung bình của người đã like với người đã pass.
+ *         Chênh lệch càng lớn -> yếu tố đó càng quan trọng với người này.
  */
 const db = require('../../config/db');
 const matching = require('./matching');
@@ -27,9 +28,39 @@ const std = (a) => {
 };
 
 /**
+ * Độ ưa thích từng giá trị (sở thích, mục tiêu hẹn hò...): giá trị nào xuất hiện ở người mình like
+ * nhiều hơn mức bình thường thì dương, ít hơn thì âm (-1..1). Bỏ qua giá trị gặp < 3 lần.
+ * @param keysOf (swipe) => danh sách giá trị của người được quẹt
+ * @returns [[giá trị, độ ưa thích]] sắp theo độ mạnh giảm dần
+ */
+function affinityOf(swipes, keysOf, likeRate, confidence) {
+  if (!(likeRate > 0 && likeRate < 1)) return [];
+  const stats = new Map(); // giá trị -> { seen, liked }
+  for (const s of swipes) {
+    for (const key of keysOf(s)) {
+      const st = stats.get(key) || { seen: 0, liked: 0 };
+      st.seen += 1;
+      if (s.liked) st.liked += 1;
+      stats.set(key, st);
+    }
+  }
+  const result = [];
+  for (const [key, st] of stats) {
+    if (st.seen < 3) continue;
+    // Tỉ lệ like khi người kia có giá trị này (có làm mượt) so với tỉ lệ like chung, chuẩn hoá về -1..1
+    const diff = (st.liked + SMOOTHING * likeRate) / (st.seen + SMOOTHING) - likeRate;
+    const a = (diff > 0 ? diff / (1 - likeRate) : diff / likeRate) * confidence;
+    if (Math.abs(a) >= 0.1) result.push([key, round(a)]);
+  }
+  return result.sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
+}
+
+/**
  * Hàm thuần (không đụng DB) - dễ test.
- * @param swipes [{ liked: bool, age, distanceKm, interestIds: number[] }]
- * @param me     { age, interestIds: number[], radiusKm }
+ * @param swipes [{ liked: bool, age, distanceKm, heightCm, goal, smoking, drinking, exercise, education,
+ *                  interestIds: number[] }]
+ * @param me     { age, interestIds: number[], radiusKm, goal, smoking, drinking, exercise, education,
+ *                 heightPref: { min, max } | null }
  */
 function learnTaste(swipes, me) {
   const n = swipes.length;
@@ -39,35 +70,28 @@ function learnTaste(swipes, me) {
   // ── Mức 1: gu ──
   const likedAges = liked.map((s) => s.age).filter((x) => x != null);
   const likedDist = liked.map((s) => s.distanceKm).filter((x) => x != null);
+  const likedHeights = liked.map((s) => s.heightCm).filter((x) => x != null);
 
   const p = n ? liked.length / n : 0; // tỉ lệ like chung
-  const stats = new Map(); // interestId -> { seen, liked }
-  for (const s of swipes) {
-    for (const id of s.interestIds || []) {
-      const st = stats.get(id) || { seen: 0, liked: 0 };
-      st.seen += 1;
-      if (s.liked) st.liked += 1;
-      stats.set(id, st);
-    }
-  }
-  const affinity = [];
   const confidence = Math.min(1, liked.length / FULL_CONFIDENCE_LIKES);
-  if (p > 0 && p < 1) {
-    for (const [id, st] of stats) {
-      if (st.seen < 3) continue;
-      // Tỉ lệ like khi người kia có sở thích này (có làm mượt) so với tỉ lệ like chung, chuẩn hoá về -1..1
-      const diff = (st.liked + SMOOTHING * p) / (st.seen + SMOOTHING) - p;
-      const a = (diff > 0 ? diff / (1 - p) : diff / p) * confidence;
-      if (Math.abs(a) >= 0.1) affinity.push([id, round(a)]);
-    }
-  }
-  affinity.sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
+  const affinity = affinityOf(swipes, (s) => s.interestIds || [], p, confidence);
+  const goalAffinity = affinityOf(swipes, (s) => (s.goal ? [s.goal] : []), p, confidence);
 
   // ── Mức 2: trọng số riêng ──
   let weights = null;
   if (liked.length >= MIN_SAMPLES_FOR_WEIGHTS && passed.length >= MIN_SAMPLES_FOR_WEIGHTS) {
     const myInterests = new Set(me.interestIds || []);
-    const meCtx = { age: me.age, interestCount: myInterests.size, radiusKm: me.radiusKm };
+    const meCtx = {
+      age: me.age,
+      interestCount: myInterests.size,
+      radiusKm: me.radiusKm,
+      goal: me.goal,
+      smoking: me.smoking,
+      drinking: me.drinking,
+      exercise: me.exercise,
+      education: me.education,
+      heightPref: me.heightPref || null,
+    };
     const fitOf = (s) =>
       matching.fits(
         {
@@ -91,8 +115,10 @@ function learnTaste(swipes, me) {
       defSum += matching.DEFAULT_WEIGHTS[k];
     }
     // Giữ tổng trọng số = 100 (chỉ phân bổ lại giữa các yếu tố có thể điều chỉnh)
-    weights = { ...matching.DEFAULT_WEIGHTS };
-    for (const k of matching.ADJUSTABLE) weights[k] = round((raw[k] / rawSum) * defSum, 1);
+    if (Number.isFinite(rawSum) && rawSum > 0) {
+      weights = { ...matching.DEFAULT_WEIGHTS, v: matching.TASTE_VERSION };
+      for (const k of matching.ADJUSTABLE) weights[k] = round((raw[k] / rawSum) * defSum, 1);
+    }
   }
 
   const taste = {
@@ -101,17 +127,20 @@ function learnTaste(swipes, me) {
     ageMean: round(mean(likedAges)),
     ageStd: round(std(likedAges)),
     distanceMean: round(mean(likedDist)),
+    heightMean: round(mean(likedHeights)),
+    heightStd: round(std(likedHeights)),
     interestAffinity: Object.fromEntries(affinity.slice(0, 20)),
+    goalAffinity: Object.fromEntries(goalAffinity),
     weights,
   };
 
-  // Tỉ trọng 3 phần của điểm gu: phần nào phân biệt like / pass rõ nhất thì chiếm nhiều nhất
+  // Tỉ trọng các phần của điểm gu: phần nào phân biệt like / pass rõ nhất thì chiếm nhiều nhất
   if (weights) {
     const tl = liked.map((s) => matching.tasteFits(s, taste));
     const tp = passed.map((s) => matching.tasteFits(s, taste));
     const d = {};
     let sum = 0;
-    for (const k of ['age', 'distance', 'interests']) {
+    for (const k of matching.TASTE_PARTS) {
       d[k] = Math.max(0.05, mean(tl.map((x) => x[k])) - mean(tp.map((x) => x[k])));
       sum += d[k];
     }
@@ -123,7 +152,9 @@ function learnTaste(swipes, me) {
 /** Đọc lịch sử quẹt từ DB rồi học gu. */
 async function computeTaste(userId) {
   const [me] = await db.query(
-    `SELECT p.latitude, p.longitude, TIMESTAMPDIFF(YEAR, p.birthday, UTC_DATE()) AS age, pr.max_distance_km
+    `SELECT p.latitude, p.longitude, TIMESTAMPDIFF(YEAR, p.birthday, UTC_DATE()) AS age,
+            p.relationship_goal, p.smoking, p.drinking, p.exercise, p.education,
+            pr.max_distance_km, pr.min_height, pr.max_height
        FROM profiles p LEFT JOIN preferences pr ON pr.user_id = p.user_id WHERE p.user_id = ?`,
     [userId],
   );
@@ -138,6 +169,7 @@ async function computeTaste(userId) {
     `SELECT s.action,
             TIMESTAMPDIFF(YEAR, p.birthday, UTC_DATE()) AS age,
             ${distanceExpr} AS distance_km,
+            p.height_cm, p.relationship_goal, p.smoking, p.drinking, p.exercise, p.education,
             (SELECT GROUP_CONCAT(ui.interest_id) FROM user_interests ui WHERE ui.user_id = s.swiped_id) AS interest_ids
        FROM swipes s JOIN profiles p ON p.user_id = s.swiped_id
       WHERE s.swiper_id = ?
@@ -154,10 +186,33 @@ async function computeTaste(userId) {
       liked: r.action !== 'pass',
       age: r.age == null ? null : Number(r.age),
       distanceKm: r.distance_km == null ? null : Number(r.distance_km),
+      heightCm: r.height_cm == null ? null : Number(r.height_cm),
+      goal: r.relationship_goal || null,
+      smoking: r.smoking || null,
+      drinking: r.drinking || null,
+      exercise: r.exercise || null,
+      education: r.education || null,
       interestIds: parseIds(r.interest_ids),
     })),
-    { age: Number(me.age), interestIds: myInterests, radiusKm: me.max_distance_km },
+    {
+      age: me.age == null ? null : Number(me.age),
+      interestIds: myInterests,
+      radiusKm: me.max_distance_km,
+      goal: me.relationship_goal || null,
+      smoking: me.smoking || null,
+      drinking: me.drinking || null,
+      exercise: me.exercise || null,
+      education: me.education || null,
+      heightPref: heightPrefOf(me),
+    },
   );
+}
+
+/** Khoảng chiều cao mong muốn từ dòng preferences (null nếu chưa đặt). */
+function heightPrefOf(row) {
+  const min = row?.min_height == null ? null : Number(row.min_height);
+  const max = row?.max_height == null ? null : Number(row.max_height);
+  return min == null && max == null ? null : { min, max };
 }
 
 function parseIds(csv) {
@@ -167,11 +222,13 @@ function parseIds(csv) {
 async function saveTaste(userId, t) {
   await db.query(
     `INSERT INTO user_taste
-       (user_id, swipe_count, like_count, age_mean, age_std, distance_mean, interest_affinity, weights)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       (user_id, swipe_count, like_count, age_mean, age_std, distance_mean, height_mean, height_std,
+        interest_affinity, goal_affinity, weights)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE swipe_count = VALUES(swipe_count), like_count = VALUES(like_count),
        age_mean = VALUES(age_mean), age_std = VALUES(age_std), distance_mean = VALUES(distance_mean),
-       interest_affinity = VALUES(interest_affinity), weights = VALUES(weights)`,
+       height_mean = VALUES(height_mean), height_std = VALUES(height_std),
+       interest_affinity = VALUES(interest_affinity), goal_affinity = VALUES(goal_affinity), weights = VALUES(weights)`,
     [
       userId,
       t.swipeCount,
@@ -179,7 +236,10 @@ async function saveTaste(userId, t) {
       t.ageMean,
       t.ageStd,
       t.distanceMean,
+      t.heightMean,
+      t.heightStd,
       JSON.stringify(t.interestAffinity || {}),
+      JSON.stringify(t.goalAffinity || {}),
       t.weights ? JSON.stringify(t.weights) : null,
     ],
   );
@@ -208,7 +268,10 @@ async function getTaste(userId) {
     ageMean: row.age_mean == null ? null : Number(row.age_mean),
     ageStd: row.age_std == null ? null : Number(row.age_std),
     distanceMean: row.distance_mean == null ? null : Number(row.distance_mean),
+    heightMean: row.height_mean == null ? null : Number(row.height_mean),
+    heightStd: row.height_std == null ? null : Number(row.height_std),
     interestAffinity: parseJson(row.interest_affinity) || {},
+    goalAffinity: parseJson(row.goal_affinity) || {},
     weights: parseJson(row.weights),
     updatedAt: row.updated_at,
   };
@@ -218,7 +281,9 @@ async function getTaste(userId) {
 async function maybeUpdate(userId) {
   const [{ total }] = await db.query('SELECT COUNT(*) AS total FROM swipes WHERE swiper_id = ?', [userId]);
   const current = await getTaste(userId);
-  if (Number(total) - (current?.swipeCount || 0) < RECOMPUTE_EVERY) return current;
+  // Gu tính theo phiên bản thuật toán cũ (thiếu chiều cao, mục tiêu, lối sống) thì tính lại ngay
+  const outdated = current?.weights && current.weights.v !== matching.TASTE_VERSION;
+  if (!outdated && Number(total) - (current?.swipeCount || 0) < RECOMPUTE_EVERY) return current;
   const t = await computeTaste(userId);
   if (t) await saveTaste(userId, t);
   return t;
@@ -231,4 +296,4 @@ async function refresh(userId) {
   return t;
 }
 
-module.exports = { learnTaste, computeTaste, getTaste, maybeUpdate, refresh, parseIds, RECOMPUTE_EVERY };
+module.exports = { learnTaste, computeTaste, getTaste, maybeUpdate, refresh, parseIds, heightPrefOf, RECOMPUTE_EVERY };

@@ -4,6 +4,7 @@ const { ageFromBirthday } = require('../../utils/age');
 const usersService = require('../users/users.service');
 const matching = require('./matching');
 const taste = require('./taste');
+const options = require('../meta/options');
 const chats = require('../chats/chats.service');
 const safety = require('../safety/safety.service');
 const hub = require('../../realtime/hub');
@@ -28,11 +29,12 @@ const LIFESTYLE_COLUMNS = {
   education: 'education',
 };
 
-/** Thông tin người xem: giới tính, vị trí, tuổi, sở thích, tiêu chí đã lưu. */
+/** Thông tin người xem: giới tính, vị trí, tuổi, sở thích, mục tiêu, lối sống, tiêu chí đã lưu. */
 async function loadViewer(userId) {
   const [row] = await db.query(
     `SELECT p.gender, p.birthday, p.latitude, p.longitude, p.city, p.completed_at,
-            pr.interested_in, pr.min_age, pr.max_age, pr.max_distance_km
+            p.relationship_goal, p.smoking, p.drinking, p.exercise, p.education,
+            pr.interested_in, pr.min_age, pr.max_age, pr.max_distance_km, pr.min_height, pr.max_height
        FROM profiles p LEFT JOIN preferences pr ON pr.user_id = p.user_id
       WHERE p.user_id = ?`,
     [userId],
@@ -58,6 +60,15 @@ async function loadViewer(userId) {
     lng: row.longitude == null ? null : Number(row.longitude),
     city: row.city || null,
     interestIds,
+    // Dùng để chấm điểm "hợp nhau" (không phải điều kiện lọc)
+    goal: row.relationship_goal || null,
+    smoking: row.smoking || null,
+    drinking: row.drinking || null,
+    exercise: row.exercise || null,
+    education: row.education || null,
+    // Khoảng chiều cao mong muốn: chỉ CỘNG ĐIỂM khi chấm điểm, không loại ai khỏi feed.
+    // (Để ngoài prefs vì prefs được trải thẳng vào bộ lọc cứng của feed.)
+    heightPref: taste.heightPrefOf(row),
     prefs: {
       gender: row.interested_in || 'everyone',
       minAge: row.min_age ?? 18,
@@ -173,7 +184,20 @@ async function findCandidates(viewer, f, userTaste = null) {
     [viewer.id, ...params, CANDIDATE_POOL],
   );
 
-  const me = { age: viewer.age, interestCount: myInterests.length, radiusKm: f.maxDistanceKm };
+  // Khoảng chiều cao để chấm điểm: lấy theo bộ lọc lần này (nếu có), không thì theo tiêu chí đã lưu
+  const heightPref =
+    f.minHeight != null || f.maxHeight != null ? { min: f.minHeight ?? null, max: f.maxHeight ?? null } : viewer.heightPref;
+  const me = {
+    age: viewer.age,
+    interestCount: myInterests.length,
+    radiusKm: f.maxDistanceKm,
+    goal: viewer.goal,
+    smoking: viewer.smoking,
+    drinking: viewer.drinking,
+    exercise: viewer.exercise,
+    education: viewer.education,
+    heightPref,
+  };
   const scored = rows.map((r) => {
     const interestIds = taste.parseIds(r.interest_ids);
     const c = {
@@ -182,6 +206,12 @@ async function findCandidates(viewer, f, userTaste = null) {
       interestIds,
       lastActiveAt: r.last_active_at,
       age: ageFromBirthday(r.birthday),
+      heightCm: r.height_cm == null ? null : Number(r.height_cm),
+      goal: r.relationship_goal || null,
+      smoking: r.smoking || null,
+      drinking: r.drinking || null,
+      exercise: r.exercise || null,
+      education: r.education || null,
       hasPhoto: Boolean(r.has_photo),
       hasBio: Boolean(r.bio),
       interestCount: interestIds.length,
@@ -195,23 +225,30 @@ async function findCandidates(viewer, f, userTaste = null) {
   const top = scored.slice(0, f.limit);
 
   const extras = await usersService.loadExtras(top.map((s) => Number(s.row.id)));
-  const ctx = { myInterests: new Set(myInterests), taste: userTaste };
-  return top.map(({ row, c, matchScore }) => {
+  const ctx = { myInterests: new Set(myInterests), taste: userTaste, me };
+  return top.map(({ row, c, matchScore, fits }) => {
     const profile = usersService.toPublicProfile(row, extras);
     return {
       ...profile,
       matchScore,
       commonInterestCount: c.commonInterests,
-      reasons: buildReasons(profile, c, ctx),
+      reasons: buildReasons(profile, c, fits, ctx),
     };
   });
 }
 
 /** Lý do gợi ý hiển thị trên thẻ (tối đa 3). */
-function buildReasons(profile, c, { myInterests, taste: t }) {
+function buildReasons(profile, c, fits, { myInterests, taste: t, me }) {
   const reasons = [];
   const common = profile.interests.filter((i) => myInterests.has(i.id)).map((i) => i.name);
   if (common.length) reasons.push(`Cùng thích ${common.slice(0, 2).join(', ')}`);
+  if (c.goal && c.goal === me.goal) {
+    reasons.push(`Cùng tìm: ${options.labelOf('relationshipGoal', c.goal, true) || c.goal}`);
+  }
+  if (me.heightPref && c.heightCm != null && fits.height >= 1) reasons.push('Đúng chiều cao bạn muốn');
+  if (fits.lifestyle >= 0.9 && matching.LIFESTYLE_KEYS.filter((k) => c[k] && me[k]).length >= 2) {
+    reasons.push('Lối sống giống bạn');
+  }
 
   if (t && matching.personalizationLevel(t.swipeCount) > 0) {
     const aff = t.interestAffinity || {};
@@ -221,6 +258,8 @@ function buildReasons(profile, c, { myInterests, taste: t }) {
     if (liked.length) reasons.push(`Hợp gu của bạn: ${liked.slice(0, 2).join(', ')}`);
     else if (t.ageMean != null && c.age != null && Math.abs(c.age - t.ageMean) <= Math.max(2, t.ageStd || 0)) {
       reasons.push('Đúng độ tuổi bạn hay thích');
+    } else if (t.heightMean != null && c.heightCm != null && Math.abs(c.heightCm - t.heightMean) <= Math.max(3, t.heightStd || 0)) {
+      reasons.push('Đúng chiều cao bạn hay thích');
     }
   }
   // profile.distanceKm = null khi người đó tắt "Hiện khoảng cách" -> không tiết lộ qua lý do gợi ý
@@ -361,15 +400,21 @@ async function getTasteSummary(userId) {
     likeCount: t?.likeCount || 0,
     preferredAge: t?.ageMean == null ? null : { mean: t.ageMean, std: t.ageStd },
     preferredDistanceKm: t?.distanceMean ?? null,
+    preferredHeight: t?.heightMean == null ? null : { mean: t.heightMean, std: t.heightStd },
     likedInterests: list.filter((x) => x.affinity > 0),
     dislikedInterests: list.filter((x) => x.affinity < 0),
+    goalAffinity: Object.entries(t?.goalAffinity || {})
+      .map(([code, affinity]) => ({ code, label: options.labelOf('relationshipGoal', code), affinity }))
+      .sort((a, b) => b.affinity - a.affinity),
     weights: {
       default: matching.DEFAULT_WEIGHTS,
-      personal: t?.weights ? Object.fromEntries(Object.entries(t.weights).filter(([k]) => k !== 'mix')) : null,
+      personal: matching.usableWeights(t?.weights)
+        ? Object.fromEntries(Object.entries(t.weights).filter(([k]) => k !== 'mix' && k !== 'v'))
+        : null,
       effective: Object.fromEntries(
         Object.entries(matching.blendWeights(t?.weights, level)).map(([k, v]) => [k, Math.round(v * 10) / 10]),
       ),
-      tasteMix: t?.weights?.mix || null,
+      tasteMix: matching.usableWeights(t?.weights) ? matching.tasteMix(t) : null,
     },
   };
 }

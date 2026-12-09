@@ -169,3 +169,12 @@ Backend v3 trên EC2 đã được kiểm tra đăng ký, đăng nhập và lấ
 Người dùng đã xác nhận nhận được OTP email sau khi cấu hình SMTP. Các thay đổi
 editor được kiểm thử bằng server giả lập; không sửa hồ sơ tài khoản thật trong
 bài kiểm tra tự động. Backend local chưa có `.env` và `node_modules`.
+
+## Bổ sung: AI lọc thật, danh sách chặn
+
+| Màn hình | API | Ghi chú |
+|---|---|---|
+| Bộ lọc – nút "Lọc bằng AI" (`AiFilterManager`) | `GET /home/search?...&ai=true[&aiQuery=]` | Bỏ giả lập (đặt cứng tuổi/chiều cao/cân nặng). Nút bật "Gợi ý bằng AI" cho các tiêu chí đang chọn rồi áp dụng; backend (Gemini) chọn và xếp hạng, Home hiện `meta.ai`. Chưa có key thì backend trả kết quả thuật toán gốc |
+| Cài đặt › Danh sách chặn (`SettingsActivity`) | `GET /users/me/blocks`, `DELETE /users/:id/block` | Liệt kê người đã chặn, chọn để bỏ chặn (có hỏi xác nhận) |
+
+Đã xoá file test mẫu của Android Studio (`ExampleUnitTest`, `ExampleInstrumentedTest`); `ApiContractTest` giữ nguyên.

@@ -780,4 +780,10 @@ public class FiltersActivity extends AppCompatActivity {
         setResult(RESULT_OK, new Intent().putExtra(EXTRA_SEARCH_QUERY, buildSearchQuery()));
         finish();
     }
+
+    /** Nút "Lọc bằng AI": bật gợi ý AI (ai=true) cho các tiêu chí đang chọn rồi áp dụng ngay. */
+    void applyWithAi() {
+        if (switchAi != null) switchAi.setChecked(true);
+        applyAndSaveFilters();
+    }
 }

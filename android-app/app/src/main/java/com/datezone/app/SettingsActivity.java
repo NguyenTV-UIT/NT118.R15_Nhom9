@@ -221,6 +221,12 @@ public class SettingsActivity extends AppCompatActivity {
             });
         }
 
+        // Danh sách chặn -> hộp thoại liệt kê người đã chặn, bấm để bỏ chặn
+        View rowBlockedUsers = findViewById(R.id.rowSettingsBlockedUsers);
+        if (rowBlockedUsers != null) {
+            rowBlockedUsers.setOnClickListener(v -> showBlockedUsers());
+        }
+
         // Đăng xuất thiết bị phụ
         View btnLogoutDevice = findViewById(R.id.btnSettingsLogoutDevice);
         if (btnLogoutDevice != null) {
@@ -358,6 +364,59 @@ public class SettingsActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    /** GET /users/me/blocks -> hộp thoại danh sách; chọn một người -> xác nhận -> DELETE /users/:id/block. */
+    private void showBlockedUsers() {
+        api().request(this, "GET", "users/me/blocks", null, new com.datezone.app.api.ApiClient.Callback() {
+            @Override public void onSuccess(org.json.JSONObject response) {
+                if (isFinishing() || isDestroyed()) return;
+                org.json.JSONArray list = response.optJSONArray("data");
+                if (list == null || list.length() == 0) {
+                    new AlertDialog.Builder(SettingsActivity.this)
+                            .setTitle("Danh sách chặn")
+                            .setMessage("Bạn chưa chặn ai.")
+                            .setPositiveButton("Đóng", null)
+                            .show();
+                    return;
+                }
+                long[] ids = new long[list.length()];
+                String[] names = new String[list.length()];
+                for (int i = 0; i < list.length(); i++) {
+                    org.json.JSONObject item = list.optJSONObject(i);
+                    ids[i] = item == null ? 0 : item.optLong("id");
+                    String name = item == null || item.isNull("displayName") ? "" : item.optString("displayName", "");
+                    names[i] = name.isEmpty() ? "Người dùng #" + ids[i] : name;
+                }
+                new AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle("Danh sách chặn")
+                        .setItems(names, (d, which) -> confirmUnblock(ids[which], names[which]))
+                        .setPositiveButton("Đóng", null)
+                        .show();
+            }
+            @Override public void onError(String message) {
+                Toast.makeText(SettingsActivity.this, message, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void confirmUnblock(long userId, String name) {
+        if (userId <= 0) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Bỏ chặn " + name + "?")
+                .setMessage("Hai bạn có thể thấy lại hồ sơ của nhau. Tương hợp cũ sẽ không được khôi phục.")
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Bỏ chặn", (d, w) -> api().request(this, "DELETE", "users/" + userId + "/block", null,
+                        new com.datezone.app.api.ApiClient.Callback() {
+                            @Override public void onSuccess(org.json.JSONObject response) {
+                                Toast.makeText(SettingsActivity.this, "Đã bỏ chặn " + name, Toast.LENGTH_SHORT).show();
+                                showBlockedUsers();
+                            }
+                            @Override public void onError(String message) {
+                                Toast.makeText(SettingsActivity.this, message, Toast.LENGTH_LONG).show();
+                            }
+                        }))
+                .show();
     }
 
     private void performLogout() {

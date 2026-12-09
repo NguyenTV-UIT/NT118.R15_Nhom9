@@ -35,7 +35,7 @@ backend/
 │   ├── app.js               # khai báo middleware + routes
 │   └── server.js            # khởi động HTTP server + WebSocket
 ├── uploads/                 # ảnh người dùng (không commit)
-├── api.http                 # file test API
+├── postman/                 # Postman collection gọi thử API
 └── docker-compose.yml       # MySQL cho dev (tuỳ chọn)
 ```
 
@@ -170,7 +170,7 @@ Phía Android nên có class chung `BaseResponse<T>` với `success`, `message`,
 | **Realtime** | | | |
 | WS | `ws://<host>/ws` | ✔ | WebSocket: tin nhắn mới, đã đọc, đang nhập, online, tương hợp / lượt thích mới, cuộc gọi |
 
-Ví dụ gọi thử từng API có trong `api.http` và `postman/DatingApp.postman_collection.json`.
+Ví dụ gọi thử từng API có trong `postman/DatingApp.postman_collection.json`.
 
 ## Nối API cho app Android
 

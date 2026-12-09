@@ -11,6 +11,7 @@ DROP TABLE IF EXISTS schema_migrations;
 DROP TABLE IF EXISTS account_deletions;
 DROP TABLE IF EXISTS calls;
 DROP TABLE IF EXISTS otp_codes;
+DROP TABLE IF EXISTS profile_embeddings;
 DROP TABLE IF EXISTS user_taste;
 DROP TABLE IF EXISTS device_tokens;
 DROP TABLE IF EXISTS notifications;
@@ -308,6 +309,17 @@ CREATE TABLE account_deletions (
   reason      VARCHAR(32)   NULL,
   details     VARCHAR(500)  NULL,
   created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Vector hồ sơ cho "Gợi ý bằng AI" (src/modules/home/ai) - tự tính lại khi hồ sơ / model đổi
+CREATE TABLE profile_embeddings (
+  user_id     BIGINT UNSIGNED PRIMARY KEY,
+  model_key   VARCHAR(64)  NOT NULL,
+  text_hash   CHAR(64)     NOT NULL,
+  dims        SMALLINT UNSIGNED NOT NULL,
+  vector      BLOB         NOT NULL,
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_pe_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------

@@ -518,6 +518,36 @@ Cùng tiêu chí khai báo (nữ, 18–35, 50 km) nhưng sau khi quẹt, feed m�
 
 **Hướng phát triển (chưa làm):** lọc cộng tác — "người có gu giống bạn cũng đã like X" (cần nhiều người dùng thật mới hiệu quả).
 
+## Gợi ý bằng AI (tuỳ chọn ở màn Bộ lọc)
+
+Chạy **song song** với thuật toán ở trên — thuật toán gốc không đổi. Người dùng bật công tắc **"Gợi ý bằng AI"** trong màn Bộ lọc (có thể gõ thêm câu mô tả), app gọi:
+
+```
+GET /api/home/search?...các filter cũ...&ai=true&aiQuery=nghiêm túc, không hút thuốc, thích leo núi
+```
+
+| Bước | Ai làm | Ghi chú |
+|---|---|---|
+| 1. Lọc ứng viên | SQL như cũ | Filter người dùng chọn vẫn là ranh giới cứng. AI **không** thêm / bớt người |
+| 2. `matchScore` | `matching.js` + `taste.js` như cũ | Trả về y nguyên trong response |
+| 3. `aiScore` (0–100) | `src/modules/home/ai` | Độ gần về nội dung hồ sơ (giới thiệu, nghề, sở thích, lối sống) + mức khớp tiêu chí đọc được từ câu mô tả |
+| 4. Xếp hạng | `(1 − β)·điểm gốc + β·aiScore` | β = `AI_WEIGHT` (0.3), có câu mô tả: `AI_WEIGHT_WITH_QUERY` (0.5) |
+
+- **"Đích" so sánh** = câu mô tả (nếu có) + trung bình hồ sơ những người đã like + hồ sơ của chính mình.
+- **Câu mô tả** được đọc thành tiêu chí *mềm* (`meta.ai.understood`, VD `["Không hút thuốc", "Thích: Đọc sách"]`) — chỉ dùng để chấm điểm, không loại ai. Kết quả của model luôn được lọc lại theo danh mục `options.js`, nên chèn lệnh vào câu mô tả không có tác dụng.
+- **Vector hồ sơ** lưu ở bảng `profile_embeddings`, chỉ tính lại khi hồ sơ đổi nội dung. Chỉ dùng thông tin công khai — không gửi cân nặng, ngày sinh, vị trí, ảnh, tin nhắn.
+- **Dự phòng:** AI lỗi / quá `AI_TIMEOUT_MS` / chưa cấu hình → trả đúng thứ tự thuật toán gốc, `meta.ai.used = false` kèm `reason`.
+
+Response khi bật AI có thêm: mỗi người `aiScore`, `baselineRank` (hạng theo thuật toán gốc), lý do kiểu `"AI: hợp với mô tả của bạn"`; `meta.ai = { used, provider, weight, understood, signals, embeddings, newInTop, tookMs }`.
+
+**Cấu hình (`.env`):** `AI_PROVIDER=gemini` + `GEMINI_API_KEY` (lấy miễn phí ở Google AI Studio). Không có key thì tự dùng `local` — vector từ khoá chạy ngay trên server, không gọi ra ngoài, đủ để demo / test.
+
+```bash
+npm run db:migrate                                   # tạo bảng profile_embeddings
+npm run ai:embed                                     # tính sẵn vector cho mọi hồ sơ (không bắt buộc)
+npm run ai:compare -- --user an@demo.local --query "thích nhiếp ảnh, không hút thuốc"   # so top 10 trước / sau AI
+```
+
 ## Database
 
 Sơ đồ bảng (xem chi tiết trong `database/schema.sql`):

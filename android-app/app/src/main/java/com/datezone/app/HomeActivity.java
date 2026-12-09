@@ -187,6 +187,7 @@ public class HomeActivity extends AppCompatActivity {
                 JSONObject meta = response.optJSONObject("meta");
                 if (meta != null && !meta.isNull("expanded"))
                     Toast.makeText(HomeActivity.this, response.optString("message"), Toast.LENGTH_LONG).show();
+                showAiStatus(meta == null ? null : meta.optJSONObject("ai"));
             }
             @Override public void onError(String message) {
                 loading = false;
@@ -196,6 +197,21 @@ public class HomeActivity extends AppCompatActivity {
                 tvDistanceTop.setText("Chạm vào thẻ để thử lại");
             }
         });
+    }
+
+    /** Bật "Gợi ý bằng AI" ở màn Bộ lọc: báo AI đã hiểu gì, hoặc vì sao đang dùng thuật toán gốc. */
+    private void showAiStatus(JSONObject ai) {
+        if (ai == null) return;
+        String text;
+        if (ai.optBoolean("used")) {
+            JSONArray understood = ai.optJSONArray("understood");
+            List<String> parts = new ArrayList<>();
+            if (understood != null) for (int i = 0; i < understood.length(); i++) parts.add(understood.optString(i));
+            text = parts.isEmpty() ? "Đã sắp xếp bằng AI" : "AI hiểu: " + android.text.TextUtils.join(", ", parts);
+        } else {
+            text = ai.optString("reason", "Đang dùng thuật toán gốc");
+        }
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
     private void displayCurrentProfiles() {

@@ -74,6 +74,9 @@ const searchQuery = z
     sameCity: boolString.optional(),
     sameDistrict: boolString.optional(), // chưa hỗ trợ (hồ sơ chưa có quận/huyện) -> bỏ qua, báo trong meta.ignoredFilters
     orientation: optionalTrimmed(30), // chưa hỗ trợ (hồ sơ chưa có xu hướng tính dục) -> bỏ qua, báo trong meta.ignoredFilters
+    // ── Gợi ý bằng AI (tuỳ chọn, chạy song song thuật toán gốc - xem modules/home/ai) ──
+    ai: boolString.optional(),
+    aiQuery: optionalTrimmed(300), // câu mô tả tự do, VD "nghiêm túc, không hút thuốc, thích leo núi"
     sort: z.enum(['score', 'distance', 'newest', 'active']).default('score'),
     limit: z.coerce.number().int().min(1).max(50).default(20),
   })

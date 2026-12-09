@@ -4,6 +4,7 @@ const { ageFromBirthday } = require('../../utils/age');
 const usersService = require('../users/users.service');
 const matching = require('./matching');
 const taste = require('./taste');
+const ai = require('./ai');
 const options = require('../meta/options');
 const chats = require('../chats/chats.service');
 const safety = require('../safety/safety.service');
@@ -85,8 +86,10 @@ async function loadViewer(userId) {
  *            minHeight, maxHeight, minWeight, maxWeight,
  *            sort: 'score'|'distance'|'newest'|'active', limit }
  * userTaste: gu đã học (taste.js) hoặc null -> chấm điểm cá nhân hoá
+ * aiOpts: { query } khi người dùng bật "Gợi ý bằng AI" (null = chỉ thuật toán gốc).
+ *         Kết quả chấm AI ghi vào aiOpts.meta.
  */
-async function findCandidates(viewer, f, userTaste = null) {
+async function findCandidates(viewer, f, userTaste = null, aiOpts = null) {
   const hasLoc = viewer.lat != null && viewer.lng != null;
   // Toạ độ lấy từ DB (kiểu số) nên nhúng trực tiếp vào SQL an toàn
   const distanceExpr = hasLoc
@@ -221,19 +224,40 @@ async function findCandidates(viewer, f, userTaste = null) {
   });
 
   // Sắp xếp theo điểm (mặc định); các kiểu khác đã sắp sẵn bằng SQL
-  if (!f.sort || f.sort === 'score') scored.sort((a, b) => b.rankScore - a.rankScore);
-  const top = scored.slice(0, f.limit);
+  const byScore = !f.sort || f.sort === 'score';
+  if (byScore) scored.sort((a, b) => b.rankScore - a.rankScore);
+
+  // Gợi ý bằng AI (tuỳ chọn): LLM đọc tiêu chí đã chọn + hồ sơ ứng viên, tự chọn & xếp hạng danh sách cuối.
+  // Lỗi / chưa có key / quá thời gian -> giữ nguyên kết quả thuật toán gốc.
+  let top = scored.slice(0, f.limit);
+  if (aiOpts) {
+    const byBase = byScore ? scored : [...scored].sort((a, b) => b.rankScore - a.rankScore);
+    byBase.forEach((s, i) => {
+      s.baselineRank = i + 1; // hạng theo thuật toán gốc - để so sánh trước / sau khi bật AI
+    });
+    const result = await ai.rank({ viewer, f, pool: byBase, query: aiOpts.query });
+    aiOpts.meta = result.meta;
+    if (result.ordered) {
+      top = result.ordered;
+      // Bao nhiêu người AI chọn mà thuật toán gốc không xếp vào top N
+      aiOpts.meta.newInTop = top.filter((s) => s.baselineRank > f.limit).length;
+    }
+  }
 
   const extras = await usersService.loadExtras(top.map((s) => Number(s.row.id)));
   const ctx = { myInterests: new Set(myInterests), taste: userTaste, me };
-  return top.map(({ row, c, matchScore, fits }) => {
+  const aiUsed = Boolean(aiOpts?.meta?.used);
+  return top.map(({ row, c, matchScore, fits, aiScore, aiReason, baselineRank }) => {
     const profile = usersService.toPublicProfile(row, extras);
-    return {
+    const reasons = buildReasons(profile, c, fits, ctx);
+    const item = {
       ...profile,
-      matchScore,
+      matchScore, // điểm của thuật toán gốc (không đổi khi bật AI)
       commonInterestCount: c.commonInterests,
-      reasons: buildReasons(profile, c, fits, ctx),
+      reasons: aiUsed && aiReason ? [aiReason, ...reasons].slice(0, 3) : reasons,
     };
+    if (aiUsed) Object.assign(item, { aiScore, baselineRank }); // aiScore: điểm phù hợp do AI chấm
+    return item;
   });
 }
 
@@ -378,8 +402,12 @@ async function search(userId, query) {
   if (query.sameCity && !viewer.city) ignoredFilters.push({ filter: 'sameCity', reason: 'Bạn chưa cập nhật thành phố trong hồ sơ' });
   if (f.minAge > f.maxAge) throw ApiError.badRequest('minAge phải nhỏ hơn hoặc bằng maxAge');
   const userTaste = await taste.getTaste(userId);
-  const items = await findCandidates(viewer, f, userTaste);
-  return { items, meta: { personalization: personalizationMeta(userTaste, await countSwipes(userId)), ignoredFilters } };
+  const aiOpts = query.ai ? { query: query.aiQuery } : null;
+  const items = await findCandidates(viewer, f, userTaste, aiOpts);
+  const meta = { personalization: personalizationMeta(userTaste, await countSwipes(userId)), ignoredFilters };
+  if (aiOpts) meta.ai = aiOpts.meta;
+  else if (query.aiQuery) ignoredFilters.push({ filter: 'aiQuery', reason: 'Cần bật ai=true để dùng câu mô tả' });
+  return { items, meta };
 }
 
 /** Gu đã học của người dùng (tính lại ngay), kèm tên sở thích - cho màn hình "Gu của bạn" / báo cáo. */

@@ -7,6 +7,7 @@ import com.datezone.app.api.ApiClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -20,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.RangeSlider;
 import com.google.android.material.slider.Slider;
 
@@ -33,6 +35,10 @@ public class FiltersActivity extends AppCompatActivity {
     private MaterialButtonToggleGroup groupGender;
     private ChipGroup groupOrientation;
     private Slider sliderDistance;
+    // Gợi ý bằng AI (tuỳ chọn) - backend chỉ sắp xếp lại kết quả, không đổi bộ lọc
+    private MaterialSwitch switchAi;
+    private EditText etAiQuery;
+    private TextView tvAiNote;
     private RangeSlider sliderAge;
     private RangeSlider sliderHeight;
     private RangeSlider sliderWeight;
@@ -131,6 +137,7 @@ public class FiltersActivity extends AppCompatActivity {
         setupExpandableZodiac();
         setupExpandableLifestyleSections();
         setupActionButtons();
+        setupAiOption();
         disableUnavailableFilters();
         String query = savedInstanceState == null ? getIntent().getStringExtra(EXTRA_SEARCH_QUERY)
                 : savedInstanceState.getString(EXTRA_SEARCH_QUERY);
@@ -189,9 +196,24 @@ public class FiltersActivity extends AppCompatActivity {
         view.setAlpha(enabled ? 1f : 0.6f);
     }
 
+    /** Bật công tắc AI thì hiện ô mô tả. */
+    private void setupAiOption() {
+        if (switchAi == null) return;
+        switchAi.setOnCheckedChangeListener((button, checked) -> {
+            int visibility = checked ? View.VISIBLE : View.GONE;
+            if (etAiQuery != null) etAiQuery.setVisibility(visibility);
+            if (tvAiNote != null) tvAiNote.setVisibility(visibility);
+        });
+    }
+
     private void restoreSearchQuery(String query) {
         if (query == null || query.isEmpty()) return;
         Uri uri = Uri.parse("https://filters.local/?" + query);
+        if (switchAi != null) {
+            switchAi.setChecked("true".equals(uri.getQueryParameter("ai")));
+            String aiQuery = uri.getQueryParameter("aiQuery");
+            if (etAiQuery != null && aiQuery != null) etAiQuery.setText(aiQuery);
+        }
         String gender = uri.getQueryParameter("gender");
         groupGender.check("male".equals(gender) ? R.id.btnFiltersMen : "everyone".equals(gender)
                 ? R.id.btnFiltersEveryone : R.id.btnFiltersWomen);
@@ -305,6 +327,11 @@ public class FiltersActivity extends AppCompatActivity {
         appendChips(query, "drinking", chipGroupFiltersDrinking, chipFiltersDrinkingAny);
         appendChips(query, "exercise", chipGroupFiltersExercise, chipFiltersExerciseAny);
         appendChips(query, "education", chipGroupFiltersEducation, chipFiltersEducationAny);
+        if (switchAi != null && switchAi.isChecked()) {
+            query.appendQueryParameter("ai", "true");
+            String aiQuery = etAiQuery == null ? "" : etAiQuery.getText().toString().trim();
+            if (!aiQuery.isEmpty()) query.appendQueryParameter("aiQuery", aiQuery);
+        }
         return query.build().getEncodedQuery();
     }
 
@@ -317,6 +344,9 @@ public class FiltersActivity extends AppCompatActivity {
         groupGender = findViewById(R.id.groupFiltersGender);
         groupOrientation = findViewById(R.id.groupFiltersOrientation);
         sliderDistance = findViewById(R.id.sliderFiltersDistance);
+        switchAi = findViewById(R.id.switchFiltersAi);
+        etAiQuery = findViewById(R.id.etFiltersAiQuery);
+        tvAiNote = findViewById(R.id.tvFiltersAiNote);
         sliderAge = findViewById(R.id.sliderFiltersAge);
         sliderHeight = findViewById(R.id.sliderFiltersHeight);
         sliderWeight = findViewById(R.id.sliderFiltersWeight);
@@ -666,6 +696,8 @@ public class FiltersActivity extends AppCompatActivity {
         heightTouched = false;
         weightTouched = false;
         touchedGroups.clear();
+        if (switchAi != null) switchAi.setChecked(false);
+        if (etAiQuery != null) etAiQuery.setText("");
         if (groupGender != null) {
             groupGender.check(R.id.btnFiltersWomen);
         }

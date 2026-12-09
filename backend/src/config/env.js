@@ -89,6 +89,8 @@ const env = {
   loginOtpRequired: bool(process.env.LOGIN_OTP_REQUIRED, true),
   // Số ảnh tối thiểu để hoàn tất hồ sơ (app yêu cầu 2)
   onboardingMinPhotos: Number(process.env.ONBOARDING_MIN_PHOTOS ?? 2),
+
+  // Gợi ý bằng AI: cấu hình riêng ở src/config/ai.config.js
 };
 
 env.isProduction = env.nodeEnv === 'production';

@@ -518,6 +518,35 @@ Cùng tiêu chí khai báo (nữ, 18–35, 50 km) nhưng sau khi quẹt, feed m�
 
 **Hướng phát triển (chưa làm):** lọc cộng tác — "người có gu giống bạn cũng đã like X" (cần nhiều người dùng thật mới hiệu quả).
 
+## Gợi ý bằng AI (tuỳ chọn ở màn Bộ lọc)
+
+Chạy **song song** với thuật toán ở trên — thuật toán gốc không đổi. Người dùng bật công tắc **"Gợi ý bằng AI"** trong màn Bộ lọc (có thể gõ thêm câu mô tả), app gọi:
+
+```
+GET /api/home/search?...các filter đã chọn...&ai=true&aiQuery=nghiêm túc, thích leo núi và đọc sách
+```
+
+| Bước | Ai làm | Ghi chú |
+|---|---|---|
+| 1. Lọc ứng viên | SQL như cũ | Filter đã chọn vẫn là ranh giới cứng (giới tính, tuổi, khoảng cách, lối sống...) |
+| 2. `matchScore` | `matching.js` + `taste.js` như cũ | Lấy `AI_MAX_CANDIDATES` (40) người điểm cao nhất |
+| 3. Chọn & xếp hạng | **LLM (Gemini)** — `src/modules/home/ai` | Đọc tiêu chí đã chọn + câu mô tả + hồ sơ người xem + hồ sơ từng ứng viên, trả về danh sách cuối kèm `aiScore` (0–100) và lý do |
+| 4. Kiểm tra | server | Chỉ giữ người có trong danh sách gửi đi, không trùng, điểm 0–100, lý do ≤ 80 ký tự |
+
+- **Gửi cho AI:** tuổi, khoảng cách (trừ người tắt hiện khoảng cách), chiều cao, mục tiêu, lối sống, sở thích, nghề, trường, thành phố, giới thiệu, `matchScore`. Ứng viên được đánh số 1..N.
+- **Không gửi:** tên, ảnh, ngày sinh, toạ độ, cân nặng, tin nhắn, việc ai đã thích ai.
+- **Chống chèn lệnh:** phần giới thiệu / câu mô tả do người dùng viết được đánh dấu là dữ liệu; model bị khoá trả JSON đúng schema và server lọc lại kết quả.
+- **Cache:** cùng người xem + cùng tiêu chí + cùng ứng viên thì dùng lại kết quả trong `AI_CACHE_SECONDS` (10 phút).
+- **Dự phòng:** chưa có key / AI lỗi / quá `AI_TIMEOUT_MS` (10 s) / AI không chọn ai → trả kết quả thuật toán gốc, `meta.ai.used = false` kèm `reason`.
+
+Response khi AI chạy: mỗi người có thêm `aiScore`, `baselineRank` (hạng theo thuật toán gốc), lý do `"AI: ..."` đứng đầu `reasons`; `meta.ai = { used, model, understood, criteria, considered, picked, newInTop, cached, tookMs }`.
+
+**Chỗ để key:** xem khung hướng dẫn ở đầu `src/config/ai.config.js` — điền `GEMINI_API_KEY=` trong `backend/.env` (lấy key ở Google AI Studio), rồi `pm2 restart dating-api`.
+
+```bash
+npm run ai:compare -- --user an@demo.local --query "thích nhiếp ảnh, không hút thuốc"   # so top 10 trước / sau AI
+```
+
 ## Database
 
 Sơ đồ bảng (xem chi tiết trong `database/schema.sql`):

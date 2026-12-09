@@ -172,7 +172,7 @@ public class HomeActivity extends AppCompatActivity {
         profileList.clear();
         currentProfileIndex = 0;
         displayCurrentProfiles();
-        tvNameTop.setText("Đang tải hồ sơ…");
+        tvNameTop.setText(searchQuery.contains("ai=true") ? "AI đang chọn người phù hợp…" : "Đang tải hồ sơ…");
         tvDetailsTop.setText("");
         tvDistanceTop.setText("");
         String path = searchQuery.isEmpty() ? "home/feed?limit=20" : "home/search?" + searchQuery;
@@ -187,6 +187,7 @@ public class HomeActivity extends AppCompatActivity {
                 JSONObject meta = response.optJSONObject("meta");
                 if (meta != null && !meta.isNull("expanded"))
                     Toast.makeText(HomeActivity.this, response.optString("message"), Toast.LENGTH_LONG).show();
+                showAiStatus(meta == null ? null : meta.optJSONObject("ai"));
             }
             @Override public void onError(String message) {
                 loading = false;
@@ -196,6 +197,21 @@ public class HomeActivity extends AppCompatActivity {
                 tvDistanceTop.setText("Chạm vào thẻ để thử lại");
             }
         });
+    }
+
+    /** Bật "Gợi ý bằng AI" ở màn Bộ lọc: báo AI đã hiểu gì, hoặc vì sao đang dùng thuật toán gốc. */
+    private void showAiStatus(JSONObject ai) {
+        if (ai == null) return;
+        String text;
+        if (ai.optBoolean("used")) {
+            String understood = ai.optString("understood", "");
+            text = understood.isEmpty()
+                    ? "AI đã chọn " + ai.optInt("picked") + " người phù hợp"
+                    : "AI hiểu: " + understood;
+        } else {
+            text = ai.optString("reason", "Đang dùng thuật toán gốc");
+        }
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
     private void displayCurrentProfiles() {

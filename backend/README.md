@@ -92,8 +92,17 @@ Phía Android nên có class chung `BaseResponse<T>` với `success`, `message`,
 - Mỗi lần đăng nhập tạo 1 **phiên theo thiết bị**. App nên gửi kèm header `X-Device-Name` (VD `Samsung Galaxy S23`,
   có dấu tiếng Việt thì URL-encode) và `X-Device-Platform: android` khi đăng nhập / đăng ký để màn
   "Thiết bị đang đăng nhập" hiện đúng tên; không gửi thì server đoán từ `User-Agent`.
-- 401 kèm `code: "SESSION_REVOKED"` = thiết bị này đã bị đăng xuất từ xa (hoặc đổi mật khẩu ở máy khác)
-  → **không** refresh nữa, đưa người dùng về màn đăng nhập.
+- **Thiết bị bị đăng xuất từ xa** (bấm "Đăng xuất thiết bị" / "Đăng xuất tất cả thiết bị khác", đổi hoặc đặt lại
+  mật khẩu, xoá tài khoản) được báo qua **3 kênh**, cùng 1 payload `{ sessionId, reason, message }`:
+  1. **WebSocket** (đang mở app): sự kiện `session.revoked`, rồi server đóng kết nối mã `4401`.
+  2. **REST** (mọi API kể cả `POST /auth/refresh`): HTTP 401, `code: "SESSION_REVOKED"`, payload nằm ở `data`.
+     Máy đang offline lúc bị đăng xuất, khi mở lại app cũng nhận đúng lỗi này (lý do được lưu trong DB).
+  3. **Push** (app chạy nền): FCM dạng data `type: "session.revoked"`; sau đó FCM token của máy bị xoá,
+     máy đó không còn nhận thông báo của tài khoản.
+
+  Nhận 1 trong 3 → app **xoá token, không refresh / không kết nối lại**, đưa về màn hình chính
+  (`FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`) và hiện `message`.
+  `reason`: `remote_logout` | `logout_others` | `password_changed` | `password_reset` | `account_deleted` | `logout`.
 
 ## Danh sách API
 
@@ -347,7 +356,7 @@ Mọi tin 2 chiều đều là JSON `{ "event": "...", "data": { ... } }`. Serve
 | `call.incoming` | `{ call, from: {id, displayName, avatarUrl}, iceServers }` | Có cuộc gọi đến |
 | `call.accepted` · `call.rejected` · `call.cancelled` · `call.ended` · `call.missed` | `{ call }` | Trạng thái cuộc gọi đổi |
 | `call.signal` | `{ callId, fromUserId, signal }` | Gói WebRTC từ máy kia |
-| `session.revoked` | `{ message }` | Thiết bị này vừa bị đăng xuất từ xa |
+| `session.revoked` | `{ sessionId, reason, message }` | Thiết bị này vừa bị đăng xuất từ xa → xoá token, về màn hình chính, không kết nối lại |
 | `error` | `{ code, message }` | Tin gửi lên không hợp lệ |
 
 | App → server | `data` | |
@@ -564,6 +573,7 @@ Sơ đồ bảng (xem chi tiết trong `database/schema.sql`):
 Thay đổi schema sau khi đã có dữ liệu: thêm file mới `database/migrations/NNN_ten.sql` (không sửa file đã chạy), sửa luôn `schema.sql` cho giống, rồi chạy `npm run db:migrate`. Mỗi migration chỉ chạy 1 lần (ghi vào bảng `schema_migrations`), không xoá dữ liệu; `deploy.sh` tự chạy lệnh này mỗi lần deploy.
 
 Bản v4 thêm migration `004_v4_chat_settings_sessions.sql` (phiên đăng nhập, cài đặt, chat, cuộc gọi).
+Migration `006_session_revoke_reason.sql`: lưu lý do đăng xuất phiên + gắn FCM token với phiên.
 
 ## Deploy lên VPS
 

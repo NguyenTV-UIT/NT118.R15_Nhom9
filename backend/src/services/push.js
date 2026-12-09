@@ -14,7 +14,7 @@ const db = require('../config/db');
 async function deliver(tokens, notification) {
   switch (env.pushProvider) {
     case 'console':
-      console.log(`[push] -> ${tokens.length} thiết bị | ${notification.title}: ${notification.body}`);
+      console.log(`[push]${notification.silent ? '[data]' : ''} -> ${tokens.length} thiết bị | ${notification.type || ''} ${notification.title}: ${notification.body}`);
       return;
     default:
       throw new Error(`PUSH_PROVIDER "${env.pushProvider}" chưa được hỗ trợ (xem src/services/push.js)`);
@@ -41,4 +41,20 @@ async function notify(userId, notification) {
   }
 }
 
-module.exports = { notify };
+/**
+ * Gửi tới đúng các FCM token chỉ định, bỏ qua công tắc "Thông báo đẩy" (dùng cho thông báo hệ thống
+ * như "session.revoked" - máy bị đăng xuất từ xa). silent: true = push dạng data, app tự xử lý, không hiện banner.
+ * Không bao giờ ném lỗi.
+ */
+async function sendToTokens(tokens, notification) {
+  if (!tokens.length) return 0;
+  try {
+    await deliver(tokens, notification);
+    return tokens.length;
+  } catch (err) {
+    console.error('[push]', err.message);
+    return 0;
+  }
+}
+
+module.exports = { notify, sendToTokens };

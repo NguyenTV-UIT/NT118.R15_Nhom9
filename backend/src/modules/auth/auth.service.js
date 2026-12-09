@@ -225,7 +225,7 @@ async function resetPassword({ resetToken, newPassword }) {
     await bcrypt.hash(newPassword, 10),
     user.id,
   ]);
-  await sessions.revokeAll(user.id);
+  await sessions.revokeAll(user.id, null, 'password_reset');
 }
 
 async function findByEmail(email) {
@@ -276,7 +276,7 @@ async function refresh(refreshToken, device) {
   const hash = sha256(refreshToken);
   return db.transaction(async (conn) => {
     const [[row]] = await conn.query(
-      `SELECT rt.id, rt.expires_at, rt.revoked_at, rt.session_id, s.revoked_at AS session_revoked_at,
+      `SELECT rt.id, rt.expires_at, rt.revoked_at, rt.session_id, s.revoked_at AS session_revoked_at, s.revoked_reason,
               u.id AS user_id, u.role, u.status
          FROM refresh_tokens rt
          JOIN users u ON u.id = rt.user_id
@@ -284,7 +284,9 @@ async function refresh(refreshToken, device) {
         WHERE rt.token_hash = ? FOR UPDATE`,
       [hash],
     );
-    if (!row || row.revoked_at || row.session_revoked_at || new Date(row.expires_at) < new Date()) {
+    // Phiên đã bị đăng xuất (từ thiết bị khác / đổi mật khẩu...) -> mã riêng để app về màn hình chính
+    if (row && row.session_revoked_at) throw sessions.revokedError(row.session_id, row.revoked_reason);
+    if (!row || row.revoked_at || new Date(row.expires_at) < new Date()) {
       throw ApiError.unauthorized('Refresh token không hợp lệ hoặc đã hết hạn');
     }
     if (row.status !== 'active') throw ApiError.forbidden('Tài khoản đã bị khoá');
@@ -303,7 +305,7 @@ async function logout(refreshToken) {
   const [row] = await db.query('SELECT id, user_id, session_id FROM refresh_tokens WHERE token_hash = ?', [sha256(refreshToken)]);
   if (!row) return;
   await db.query('UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE id = ? AND revoked_at IS NULL', [row.id]);
-  if (row.session_id) await sessions.revoke(Number(row.user_id), Number(row.session_id)).catch(() => {});
+  if (row.session_id) await sessions.revoke(Number(row.user_id), Number(row.session_id), 'logout').catch(() => {});
 }
 
 /** PUT /auth/password - đổi mật khẩu; đăng xuất mọi thiết bị KHÁC, thiết bị đang dùng vẫn giữ đăng nhập. */
@@ -316,7 +318,7 @@ async function changePassword(user, { currentPassword, newPassword }) {
     await bcrypt.hash(newPassword, 10),
     user.id,
   ]);
-  const loggedOut = await sessions.revokeAll(user.id, user.sessionId);
+  const loggedOut = await sessions.revokeAll(user.id, user.sessionId, 'password_changed');
   return { loggedOutDevices: loggedOut };
 }
 

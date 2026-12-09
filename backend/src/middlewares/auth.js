@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
+const { revokedError } = require('../modules/sessions/sessions.service');
 
 /**
  * Kiểm tra access token + phiên đăng nhập. Dùng chung cho REST (requireAuth) và WebSocket (hub).
@@ -18,7 +19,7 @@ async function authenticateToken(token) {
 
   const sid = Number(payload.sid) || 0;
   const [row] = await db.query(
-    `SELECT u.id, u.role, u.status, s.id AS session_id, s.revoked_at AS session_revoked_at
+    `SELECT u.id, u.role, u.status, s.id AS session_id, s.revoked_at AS session_revoked_at, s.revoked_reason
        FROM users u LEFT JOIN sessions s ON s.id = ? AND s.user_id = u.id
       WHERE u.id = ?`,
     [sid, payload.sub],
@@ -26,7 +27,7 @@ async function authenticateToken(token) {
   if (!row || row.status !== 'active') throw ApiError.unauthorized('Tài khoản không tồn tại hoặc đã bị khoá');
   // Token có mã phiên mà phiên đã bị thu hồi (đăng xuất từ thiết bị khác / đổi mật khẩu) -> từ chối ngay
   if (sid && (!row.session_id || row.session_revoked_at)) {
-    throw new ApiError(401, 'Phiên đăng nhập đã kết thúc, vui lòng đăng nhập lại', 'SESSION_REVOKED');
+    throw revokedError(sid, row.revoked_reason);
   }
   return { id: Number(row.id), role: row.role, sessionId: sid || null, exp: payload.exp };
 }

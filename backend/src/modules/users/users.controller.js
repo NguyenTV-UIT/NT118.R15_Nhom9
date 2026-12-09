@@ -58,12 +58,13 @@ exports.listSessions = async (req, res) => {
 };
 
 exports.revokeSession = async (req, res) => {
-  await sessions.revoke(req.user.id, req.params.sessionId);
+  const self = Number(req.params.sessionId) === Number(req.user.sessionId);
+  await sessions.revoke(req.user.id, req.params.sessionId, self ? 'logout' : 'remote_logout');
   ok(res, null, 'Đã đăng xuất thiết bị');
 };
 
 exports.revokeOtherSessions = async (req, res) => {
-  const count = await sessions.revokeAll(req.user.id, req.user.sessionId);
+  const count = await sessions.revokeAll(req.user.id, req.user.sessionId, 'logout_others');
   ok(res, { loggedOutDevices: count }, count ? `Đã đăng xuất ${count} thiết bị khác` : 'Không có thiết bị nào khác đang đăng nhập');
 };
 
@@ -93,7 +94,7 @@ exports.deleteAccount = async (req, res) => {
 
 // ── Thông báo đẩy ──
 exports.registerDeviceToken = async (req, res) => {
-  await account.registerDeviceToken(req.user.id, req.body);
+  await account.registerDeviceToken(req.user.id, req.user.sessionId, req.body);
   ok(res, null, 'Đã đăng ký thiết bị nhận thông báo');
 };
 

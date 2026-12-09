@@ -24,10 +24,43 @@
             app:tint="@color/text_primary" />
         <TextView
             style="@style/AuthCardTitle"
-            android:layout_width="0dp"
-            android:layout_weight="1"
+            android:layout_width="wrap_content"
             android:text="@string/filters_title"
             android:textSize="20sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAiFilterGenerate"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:minHeight="44dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:text="Lọc bằng AI"
+            android:textColor="#5B3FD6"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:singleLine="true"
+            android:ellipsize="end"
+            app:backgroundTint="#EFEBFF"
+            app:cornerRadius="22dp"
+            app:elevation="0dp"
+            app:icon="@drawable/ic_ai_star"
+            app:iconGravity="textStart"
+            app:iconPadding="4dp"
+            app:iconSize="16dp"
+            app:iconTint="#5B3FD6"
+            app:strokeWidth="0dp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
         <TextView
             android:id="@+id/btnFiltersContinue"
             android:layout_width="wrap_content"
@@ -209,71 +242,6 @@
                             style="@style/FiltersGenderButton"
                             android:text="@string/filters_everyone" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
-                    <TextView
-                        style="@style/FiltersFieldLabel"
-                        android:text="@string/filters_orientation" />
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/groupFiltersOrientation"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        app:chipSpacingHorizontal="8dp"
-                        app:chipSpacingVertical="4dp"
-                        app:singleSelection="true"
-                        app:selectionRequired="true">
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFiltersStraight"
-                            style="@style/FiltersChoiceChip"
-                            android:checked="true"
-                            android:text="@string/filters_straight" />
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFiltersGay"
-                            style="@style/FiltersChoiceChip"
-                            android:checked="false"
-                            android:text="@string/filters_gay" />
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFiltersBisexual"
-                            style="@style/FiltersChoiceChip"
-                            android:checked="false"
-                            android:text="@string/filters_bisexual" />
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFiltersAnyOrientation"
-                            style="@style/FiltersChoiceChip"
-                            android:checked="false"
-                            android:text="@string/filters_everyone" />
-                    </com.google.android.material.chip.ChipGroup>
-                    <TextView
-                        style="@style/FiltersFieldLabel"
-                        android:text="@string/filters_location" />
-                    <LinearLayout
-                        android:id="@+id/btnFiltersLocation"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:layout_marginTop="8dp"
-                        android:background="@drawable/n_bg_birthday"
-                        android:foreground="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="12dp">
-                        <TextView
-                            android:id="@+id/tvFiltersLocation"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/filters_location_value"
-                            android:textColor="@color/text_primary"
-                            android:textSize="13sp" />
-                        <androidx.appcompat.widget.AppCompatImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:importantForAccessibility="no"
-                            android:rotation="180"
-                            app:srcCompat="@drawable/ic_back"
-                            app:tint="@color/brand_primary" />
-                    </LinearLayout>
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -312,35 +280,6 @@
                             style="@style/FiltersRangeLimit"
                             android:text="@string/filters_distance_max" />
                     </LinearLayout>
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/groupFiltersDistancePresets"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        app:chipSpacingHorizontal="8dp"
-                        app:chipSpacingVertical="4dp"
-                        app:singleSelection="true">
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFiltersDistance5"
-                            style="@style/FiltersChoiceChip"
-                            android:checked="false"
-                            android:text="@string/filters_distance_5" />
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFiltersDistance10"
-                            style="@style/FiltersChoiceChip"
-                            android:checked="false"
-                            android:text="@string/filters_distance_10" />
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFiltersSameDistrict"
-                            style="@style/FiltersChoiceChip"
-                            android:checked="false"
-                            android:text="@string/filters_same_district" />
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFiltersSameCity"
-                            style="@style/FiltersChoiceChip"
-                            android:checked="true"
-                            android:text="@string/filters_same_city" />
-                    </com.google.android.material.chip.ChipGroup>
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

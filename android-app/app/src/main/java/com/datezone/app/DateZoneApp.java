@@ -81,6 +81,35 @@ public class DateZoneApp extends Application {
             if (activity != null && !name.isEmpty()) {
                 Toast.makeText(activity, "🎉 Bạn và " + name + " đã tương hợp!", Toast.LENGTH_LONG).show();
             }
+        } else if ("like.new".equals(event) || "match.like".equals(event) || "user.like".equals(event)) {
+            if (activity != null && data != null) {
+                JSONObject user = data.optJSONObject("user");
+                if (user != null) {
+                    String likerName = ChatUi.text(user, "displayName");
+                    String avatarUrl = ChatUi.text(user, "avatarUrl");
+                    String age = user.isNull("age") ? "25 tuổi" : user.optInt("age") + " tuổi";
+                    InAppNotificationManager.showLikeNotification(activity, likerName, age, "Chiều cao 165 cm  Cân nặng 55 kg", "Cách bạn 2,5 km", avatarUrl, user);
+                }
+            }
+        } else if ("session.revoked".equals(event) || "SESSION_REVOKED".equals(event) || "auth.session_revoked".equals(event)) {
+            String msg = "Phiên đăng nhập của bạn đã bị hủy từ thiết bị khác.";
+            if (data != null) {
+                if (data.has("message")) msg = ChatUi.text(data, "message");
+                else if (data.has("reason")) msg = ChatUi.text(data, "reason");
+            }
+            com.datezone.app.api.AuthFlow.handleSessionRevoked(this, msg);
+        } else if ("chat.message".equals(event)) {
+            if (activity != null && data != null) {
+                JSONObject user = data.optJSONObject("user");
+                JSONObject msg = data.optJSONObject("message");
+                if (user != null && msg != null && !msg.optBoolean("fromMe")) {
+                    String senderName = ChatUi.text(user, "displayName");
+                    String avatarUrl = ChatUi.text(user, "avatarUrl");
+                    String text = ChatUi.text(msg, "text");
+                    long matchId = data.optLong("matchId");
+                    InAppNotificationManager.show(activity, senderName, avatarUrl, text, matchId, user);
+                }
+            }
         }
     }
 }

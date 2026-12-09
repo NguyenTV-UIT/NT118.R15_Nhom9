@@ -93,18 +93,26 @@ public final class ApiClient {
                     String refresh = session.refreshToken();
                     if (refresh.isEmpty()) {
                         session.clearIfCurrent(generation);
+                        AuthFlow.handleSessionRevoked(context, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
                         throw new IOException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
                     }
                     Reply renewed = exchange("POST", "auth/refresh",
                             Payload.json(new JSONObject().put("refreshToken", refresh)), "");
-                    if (renewed.status == 401 || renewed.status == 403) session.clearIfCurrent(generation);
+                    if (renewed.status == 401 || renewed.status == 403) {
+                        session.clearIfCurrent(generation);
+                        AuthFlow.handleSessionRevoked(context, "Phiên đăng nhập đã bị hủy hoặc hết hạn từ thiết bị khác.");
+                        throw new IOException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+                    }
                     requireSuccess(renewed);
                     if (!session.saveRefreshedTokens(generation, renewed.json.getJSONObject("data")))
                         throw new IOException("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.");
                 }
                 token = session.accessToken();
             }
-            if (token.isEmpty()) throw new IOException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+            if (token.isEmpty()) {
+                AuthFlow.handleSessionRevoked(context, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+                throw new IOException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+            }
             reply = exchange(method, path, body, token);
         }
         requireCurrentSession(generation);
@@ -117,13 +125,17 @@ public final class ApiClient {
             throw new IOException("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.");
     }
 
-    private static void requireSuccess(Reply reply) throws IOException {
+    private void requireSuccess(Reply reply) throws IOException {
         if (reply.status < 200 || reply.status >= 300 || !reply.json.optBoolean("success")) {
+            String code = reply.json.optString("code", "");
             String message = reply.json.optString("message", "Máy chủ trả về lỗi " + reply.status);
             org.json.JSONArray errors = reply.json.optJSONArray("errors");
             if (errors != null) for (int i = 0; i < errors.length(); i++) {
                 JSONObject error = errors.optJSONObject(i);
                 if (error != null) message += "\n" + error.optString("message");
+            }
+            if (reply.status == 401 || "SESSION_REVOKED".equalsIgnoreCase(code) || "session.revoked".equalsIgnoreCase(code)) {
+                AuthFlow.handleSessionRevoked(context, message);
             }
             throw new IOException(message);
         }

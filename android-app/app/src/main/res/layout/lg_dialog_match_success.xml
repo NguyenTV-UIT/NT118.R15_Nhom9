@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  ============================================================================
+  Layout: lg_dialog_match_success.xml
+  Description: Fullscreen dialog layout displayed when two users match successfully.
+  Associated Class: com.datezone.app.MatchSuccessDialog
+
+  Key Components:
+    - matchSuccessRoot: Main container LinearLayout with white background & vertical layout.
+    - Overlapping tilted photo cards:
+        * ivMatchPhotoTarget: Target profile photo (rotated +11deg, back layer).
+        * ivMatchPhotoUser: User profile photo (rotated -11deg, front layer).
+        * Floating heart badge icons on both cards.
+    - Information Section:
+        * tvMatchTitle: Match announcement title ("tương hợp mới !").
+        * tvMatchSubtitle: Prompt encouragement text.
+    - Action Buttons:
+        * btnSayHello: Primary button to initiate chat ("Gửi lời chào!").
+        * btnContinueMatch: Secondary button to close dialog & keep swiping ("Tiếp tục").
+  ============================================================================
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/matchSuccessRoot"
@@ -13,12 +33,13 @@
     android:paddingTop="20dp"
     android:paddingBottom="36dp">
 
+    <!-- Flexible top spacer for vertical positioning -->
     <Space
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <!-- Khung 2 thẻ ảnh tương hợp xếp đè & xoay nghiêng - KHÔNG BỊ CẮT BỞI BẤT KỲ KHUNG NÀO -->
+    <!-- Container: Overlapping & tilted match photos container (clipChildren=false to allow badge overflow) -->
     <FrameLayout
         android:layout_width="310dp"
         android:layout_height="320dp"
@@ -26,7 +47,7 @@
         android:clipChildren="false"
         android:clipToPadding="false">
 
-        <!-- THẺ 2: Ảnh đối tượng tương hợp (Phía sau, xoay nghiêng phải) -->
+        <!-- CARD 2: Target matched profile photo (Positioned in the back, tilted +11 deg right) -->
         <FrameLayout
             android:layout_width="185dp"
             android:layout_height="245dp"
@@ -54,7 +75,7 @@
 
             </androidx.cardview.widget.CardView>
 
-            <!-- Heart Badge Trái tim đỉnh trên thẻ sau -->
+            <!-- Heart badge icon at top-left corner of the target card -->
             <ImageView
                 android:layout_width="44dp"
                 android:layout_height="44dp"
@@ -70,7 +91,7 @@
 
         </FrameLayout>
 
-        <!-- THẺ 1: Ảnh người dùng (Phía trước, xoay nghiêng trái) -->
+        <!-- CARD 1: Current user profile photo (Positioned in front, tilted -11 deg left) -->
         <FrameLayout
             android:layout_width="185dp"
             android:layout_height="245dp"
@@ -98,7 +119,7 @@
 
             </androidx.cardview.widget.CardView>
 
-            <!-- Heart Badge Trái tim đáy dưới thẻ trước -->
+            <!-- Heart badge icon at bottom-left corner of the user card -->
             <ImageView
                 android:layout_width="44dp"
                 android:layout_height="44dp"
@@ -116,7 +137,7 @@
 
     </FrameLayout>
 
-    <!-- Tiêu đề Tương hợp mới -->
+    <!-- Headline match title -->
     <TextView
         android:id="@+id/tvMatchTitle"
         android:layout_width="match_parent"
@@ -128,7 +149,7 @@
         android:textSize="28sp"
         android:textStyle="bold" />
 
-    <!-- Dòng mô tả -->
+    <!-- Match subtitle / prompt message -->
     <TextView
         android:id="@+id/tvMatchSubtitle"
         android:layout_width="match_parent"
@@ -139,19 +160,20 @@
         android:textColor="@color/text_secondary"
         android:textSize="13sp" />
 
+    <!-- Flexible bottom spacer for balanced layout centering -->
     <Space
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <!-- Nút Gửi lời chào -->
+    <!-- Primary Action Button: Send greeting / message -->
     <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btnSayHello"
         style="@style/AuthPrimaryButton"
         android:layout_height="50dp"
         android:text="Gửi lời chào!" />
 
-    <!-- Nút Tiếp tục -->
+    <!-- Secondary Action Button: Dismiss dialog & continue matching -->
     <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btnContinueMatch"
         android:layout_width="match_parent"

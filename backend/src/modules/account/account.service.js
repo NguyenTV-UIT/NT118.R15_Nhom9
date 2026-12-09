@@ -199,11 +199,12 @@ async function deleteAccount(userId, { confirm, reason, details }) {
 // ═════════════════════ THIẾT BỊ NHẬN THÔNG BÁO ĐẨY ═════════════════════
 
 /** POST /users/me/device-token - app gửi FCM token sau khi đăng nhập / khi token đổi. */
-async function registerDeviceToken(userId, { token, platform }) {
+async function registerDeviceToken(userId, sessionId, { token, platform }) {
+  // Gắn token với phiên đăng nhập của máy này -> đăng xuất phiên thì máy đó thôi nhận thông báo
   await db.query(
-    `INSERT INTO device_tokens (user_id, token, platform) VALUES (?, ?, ?)
-     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), platform = VALUES(platform)`,
-    [userId, token, platform],
+    `INSERT INTO device_tokens (user_id, session_id, token, platform) VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), session_id = VALUES(session_id), platform = VALUES(platform)`,
+    [userId, sessionId || null, token, platform],
   );
 }
 

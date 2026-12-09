@@ -23,6 +23,7 @@ function errorHandler(err, req, res, next) {
     message: status >= 500 && env.isProduction ? 'Lỗi máy chủ' : err.message,
     code: err.code || (status >= 500 ? 'INTERNAL_ERROR' : undefined),
     errors: err.details,
+    data: status < 500 ? err.data : undefined,
   });
 }
 

@@ -1,10 +1,11 @@
 /** Lỗi có HTTP status, được errorHandler chuyển thành JSON trả về client. */
 class ApiError extends Error {
-  constructor(status, message, code = undefined, details = undefined) {
+  constructor(status, message, code = undefined, details = undefined, data = undefined) {
     super(message);
     this.status = status;
     this.code = code;
     this.details = details;
+    this.data = data; // thông tin thêm cho app, VD SESSION_REVOKED: { sessionId, reason, message }
   }
 
   static badRequest(message, details) {

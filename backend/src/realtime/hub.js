@@ -15,7 +15,8 @@
  * App -> server:  ping, auth, typing, call.signal        (các thao tác khác dùng REST)
  *
  * Access token hết hạn sau 15 phút nhưng kết nối đang mở vẫn được giữ; khi phiên đăng nhập bị thu hồi
- * (đăng xuất thiết bị từ xa, đổi mật khẩu, xoá tài khoản) server chủ động đóng kết nối với mã 4401.
+ * (đăng xuất thiết bị từ xa, đổi mật khẩu, xoá tài khoản) server gửi "session.revoked" { sessionId, reason, message }
+ * rồi đóng kết nối với mã 4401 (reason "session revoked"). Nhận "session.revoked" -> app xoá token, về màn hình chính.
  */
 const { EventEmitter } = require('events');
 const { WebSocketServer } = require('ws');
@@ -80,6 +81,11 @@ async function authenticate(ws, token) {
     clearTimeout(ws.authTimer);
   } catch (err) {
     send(ws, 'error', { code: err.code || 'UNAUTHORIZED', message: err.message });
+    // Máy đã bị đăng xuất từ trước (lúc đó đang offline) mà mở lại app -> báo luôn để app về màn hình chính
+    if (err.code === 'SESSION_REVOKED') {
+      send(ws, 'session.revoked', err.data);
+      return ws.close(CLOSE_UNAUTHORIZED, 'session revoked');
+    }
     ws.close(CLOSE_UNAUTHORIZED, 'unauthorized');
   }
 }
@@ -147,20 +153,30 @@ function attach(server) {
   return wss;
 }
 
-/** Đóng mọi kết nối của 1 phiên đăng nhập (khi phiên bị thu hồi). */
-function disconnectSession(sessionId) {
+/**
+ * Đóng mọi kết nối của 1 phiên đăng nhập (khi phiên bị thu hồi).
+ * Gửi trước sự kiện "session.revoked" { sessionId, reason, message } rồi đóng với mã 4401 / lý do "session revoked":
+ * app nhận sự kiện này thì xoá token, KHÔNG kết nối lại, chuyển về màn hình chính.
+ */
+function disconnectSession(sessionId, info = {}) {
+  const sid = Number(sessionId);
+  const payload = { sessionId: sid, reason: 'remote_logout', message: 'Thiết bị này đã bị đăng xuất', ...info };
   for (const set of clients.values()) {
     for (const ws of set) {
-      if (ws.user.sessionId === Number(sessionId)) {
-        send(ws, 'session.revoked', { message: 'Thiết bị này đã bị đăng xuất' });
+      if (ws.user.sessionId === sid) {
+        send(ws, 'session.revoked', payload);
         ws.close(CLOSE_UNAUTHORIZED, 'session revoked');
       }
     }
   }
 }
 
+/** Đóng mọi kết nối của 1 người (xoá tài khoản). */
 function disconnectUser(userId) {
-  for (const ws of clients.get(Number(userId)) || []) ws.close(CLOSE_UNAUTHORIZED, 'account closed');
+  for (const ws of clients.get(Number(userId)) || []) {
+    send(ws, 'session.revoked', { sessionId: ws.user.sessionId, reason: 'account_deleted', message: 'Tài khoản đã bị xoá' });
+    ws.close(CLOSE_UNAUTHORIZED, 'account closed');
+  }
 }
 
 function close() {

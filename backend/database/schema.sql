@@ -77,6 +77,7 @@ CREATE TABLE sessions (
   created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_active_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   revoked_at      DATETIME        NULL,
+  revoked_reason  VARCHAR(32)     NULL,               -- logout | remote_logout | logout_others | password_changed | password_reset | account_deleted
   KEY idx_sessions_user (user_id, revoked_at),
   CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -276,11 +277,14 @@ CREATE TABLE notifications (
 CREATE TABLE device_tokens (
   id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id     BIGINT UNSIGNED NOT NULL,
+  session_id  BIGINT UNSIGNED NULL,               -- phiên đăng nhập của máy này (đăng xuất phiên -> xoá token)
   token       VARCHAR(255)    NOT NULL,
   platform    ENUM('android','web') NOT NULL DEFAULT 'android',
   created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_device_token (token),
-  CONSTRAINT fk_device_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  KEY idx_device_session (session_id),
+  CONSTRAINT fk_device_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_device_session FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------

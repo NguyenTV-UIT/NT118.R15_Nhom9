@@ -108,7 +108,12 @@ async function findCandidates(viewer, f, userTaste = null, aiOpts = null) {
     // ứng viên cũng phải muốn tìm giới tính của mình
     "(cp.interested_in IS NULL OR cp.interested_in = 'everyone' OR cp.interested_in = ?)",
     'TIMESTAMPDIFF(YEAR, p.birthday, UTC_DATE()) BETWEEN ? AND ?',
-    'NOT EXISTS (SELECT 1 FROM swipes s WHERE s.swiper_id = ? AND s.swiped_id = u.id)',
+    // Bình thường: chỉ người CHƯA quẹt. Chế độ xoay vòng (f.recycle): chỉ người ĐÃ quẹt nhưng chưa tương hợp.
+    f.recycle
+      ? `EXISTS (SELECT 1 FROM swipes s WHERE s.swiper_id = ? AND s.swiped_id = u.id)
+         AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.unmatched_at IS NULL
+                           AND m.user1_id = LEAST(u.id, ${Number(viewer.id)}) AND m.user2_id = GREATEST(u.id, ${Number(viewer.id)}))`
+      : 'NOT EXISTS (SELECT 1 FROM swipes s WHERE s.swiper_id = ? AND s.swiped_id = u.id)',
     `NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ? AND b.blocked_id = u.id)
                                         OR (b.blocker_id = u.id AND b.blocked_id = ?))`,
   ];
@@ -164,10 +169,12 @@ async function findCandidates(viewer, f, userTaste = null, aiOpts = null) {
     }
   }
 
-  const poolOrder = {
-    distance: '(distance_km IS NULL), distance_km, u.id DESC',
-    newest: 'u.created_at DESC, u.id DESC',
-  }[f.sort] || 'u.last_active_at DESC, u.id DESC';
+  const poolOrder = f.recycle
+    ? 'my_swiped_at ASC, u.id'
+    : {
+        distance: '(distance_km IS NULL), distance_km, u.id DESC',
+        newest: 'u.created_at DESC, u.id DESC',
+      }[f.sort] || 'u.last_active_at DESC, u.id DESC';
 
   const rows = await db.query(
     `SELECT u.id, u.created_at,
@@ -177,14 +184,15 @@ async function findCandidates(viewer, f, userTaste = null, aiOpts = null) {
             (SELECT GROUP_CONCAT(ui2.interest_id) FROM user_interests ui2 WHERE ui2.user_id = u.id) AS interest_ids,
             EXISTS (SELECT 1 FROM photos ph2 WHERE ph2.user_id = u.id) AS has_photo,
             EXISTS (SELECT 1 FROM swipes s2 WHERE s2.swiper_id = u.id AND s2.swiped_id = ?
-                                              AND s2.action IN ('like','superlike')) AS liked_me
+                                              AND s2.action IN ('like','superlike')) AS liked_me,
+            (SELECT s3.created_at FROM swipes s3 WHERE s3.swiper_id = ? AND s3.swiped_id = u.id) AS my_swiped_at
        FROM users u
        JOIN profiles p ON p.user_id = u.id
        LEFT JOIN preferences cp ON cp.user_id = u.id
       WHERE ${where.join('\n        AND ')}
       ORDER BY ${poolOrder}
       LIMIT ?`,
-    [viewer.id, ...params, CANDIDATE_POOL],
+    [viewer.id, viewer.id, ...params, CANDIDATE_POOL],
   );
 
   // Khoảng chiều cao để chấm điểm: lấy theo bộ lọc lần này (nếu có), không thì theo tiêu chí đã lưu
@@ -224,7 +232,7 @@ async function findCandidates(viewer, f, userTaste = null, aiOpts = null) {
   });
 
   // Sắp xếp theo điểm (mặc định); các kiểu khác đã sắp sẵn bằng SQL
-  const byScore = !f.sort || f.sort === 'score';
+  const byScore = !f.recycle && (!f.sort || f.sort === 'score');
   if (byScore) scored.sort((a, b) => b.rankScore - a.rankScore);
 
   // Gợi ý bằng AI (tuỳ chọn): LLM đọc tiêu chí đã chọn + hồ sơ ứng viên, tự chọn & xếp hạng danh sách cuối.
@@ -257,6 +265,7 @@ async function findCandidates(viewer, f, userTaste = null, aiOpts = null) {
       reasons: aiUsed && aiReason ? [aiReason, ...reasons].slice(0, 3) : reasons,
     };
     if (aiUsed) Object.assign(item, { aiScore, baselineRank }); // aiScore: điểm phù hợp do AI chấm
+    if (f.recycle) item.recycled = true; // người đã quẹt trước đây, đang được hiện lại
     return item;
   });
 }
@@ -353,10 +362,19 @@ async function getFeed(userId, limit) {
     items.sort((a, b) => Number(a.outsidePreferences) - Number(b.outsidePreferences));
   }
 
+  // Đã quẹt hết mọi người (kể cả sau khi nới): xoay lại từ đầu theo tiêu chí gốc thay vì trả danh sách rỗng
+  let recycled = false;
+  if (!items.length) {
+    items = await findCandidates(viewer, { ...base, recycle: true }, userTaste);
+    recycled = items.length > 0;
+    expanded = null;
+  }
+
   return {
     items,
     meta: {
       personalization: personalizationMeta(userTaste, await countSwipes(userId)),
+      recycled,
       expanded,
       original: { minAge: viewer.prefs.minAge, maxAge: viewer.prefs.maxAge, maxDistanceKm: viewer.prefs.maxDistanceKm },
     },
@@ -403,8 +421,14 @@ async function search(userId, query) {
   if (f.minAge > f.maxAge) throw ApiError.badRequest('minAge phải nhỏ hơn hoặc bằng maxAge');
   const userTaste = await taste.getTaste(userId);
   const aiOpts = query.ai ? { query: query.aiQuery } : null;
-  const items = await findCandidates(viewer, f, userTaste, aiOpts);
-  const meta = { personalization: personalizationMeta(userTaste, await countSwipes(userId)), ignoredFilters };
+  let items = await findCandidates(viewer, f, userTaste, aiOpts);
+  // Đã quẹt hết người khớp bộ lọc: xoay lại từ đầu (vẫn đúng bộ lọc) thay vì trả danh sách rỗng
+  let recycled = false;
+  if (!items.length) {
+    items = await findCandidates(viewer, { ...f, recycle: true }, userTaste, aiOpts);
+    recycled = items.length > 0;
+  }
+  const meta = { personalization: personalizationMeta(userTaste, await countSwipes(userId)), recycled, ignoredFilters };
   if (aiOpts) meta.ai = aiOpts.meta;
   else if (query.aiQuery) ignoredFilters.push({ filter: 'aiQuery', reason: 'Cần bật ai=true để dùng câu mô tả' });
   return { items, meta };

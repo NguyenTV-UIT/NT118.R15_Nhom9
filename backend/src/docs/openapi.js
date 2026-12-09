@@ -547,11 +547,13 @@ const paths = {
   // ── Home ──
   '/home/feed': {
     get: op(H, 'Feed gợi ý mặc định (theo hồ sơ + tiêu chí + gu đã học)', {
+      description: 'Quẹt hết người mới thì xoay vòng: trả lại người đã quẹt (chưa tương hợp, không bị chặn), quẹt lâu nhất lên trước; khi đó meta.recycled = true và mỗi item có recycled = true.',
       parameters: [query('limit', { type: 'integer', minimum: 1, maximum: 50, default: 20 })],
     }),
   },
   '/home/search': {
     get: op(H, 'Tìm kiếm với bộ lọc (filter là ranh giới cứng)', {
+      description: 'Quẹt hết người mới thì xoay vòng: trả lại người đã quẹt (chưa tương hợp, không bị chặn), quẹt lâu nhất lên trước; khi đó meta.recycled = true và mỗi item có recycled = true.',
       parameters: [
         query('gender', enumOf('interestedIn'), 'Giới tính muốn tìm'),
         query('minAge', { type: 'integer', minimum: 18, maximum: 100 }),

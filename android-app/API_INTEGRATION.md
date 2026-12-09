@@ -178,3 +178,12 @@ bài kiểm tra tự động. Backend local chưa có `.env` và `node_modules`.
 | Cài đặt › Danh sách chặn (`SettingsActivity`) | `GET /users/me/blocks`, `DELETE /users/:id/block` | Liệt kê người đã chặn, chọn để bỏ chặn (có hỏi xác nhận) |
 
 Đã xoá file test mẫu của Android Studio (`ExampleUnitTest`, `ExampleInstrumentedTest`); `ApiContractTest` giữ nguyên.
+
+## Xoay vòng hồ sơ khi quẹt hết
+
+- Backend: `/home/feed` và `/home/search` không còn trả danh sách rỗng chỉ vì đã quẹt hết. Khi không còn ai chưa quẹt
+  (feed: kể cả sau khi tự nới tiêu chí), máy chủ trả lại những người **đã quẹt** nhưng vẫn khớp tiêu chí / bộ lọc,
+  chưa tương hợp và không bị chặn, quẹt lâu nhất lên trước. Response có `meta.recycled = true`, mỗi item có `recycled = true`.
+  Quẹt lại một người sẽ cập nhật thời điểm quẹt, nên người đó xuống cuối vòng sau.
+- App (`HomeActivity`): quẹt xong thẻ cuối là tự tải lượt mới, hiện thông báo khi đang xem lại từ đầu.
+  Màn "Chưa có ai phù hợp" chỉ còn xuất hiện khi không có ai khớp tiêu chí.

@@ -188,6 +188,8 @@ public class HomeActivity extends AppCompatActivity {
                 if (meta != null && !meta.isNull("expanded"))
                     Toast.makeText(HomeActivity.this, response.optString("message"), Toast.LENGTH_LONG).show();
                 showAiStatus(meta == null ? null : meta.optJSONObject("ai"));
+                if (meta != null && meta.optBoolean("recycled"))
+                    Toast.makeText(HomeActivity.this, "Bạn đã xem hết người phù hợp, xem lại từ đầu nhé", Toast.LENGTH_LONG).show();
             }
             @Override public void onError(String message) {
                 loading = false;
@@ -226,7 +228,8 @@ public class HomeActivity extends AppCompatActivity {
 
             updatePhotoAndIndicators(topProfile);
         } else {
-            tvNameTop.setText("Hết hồ sơ phù hợp");
+            // Chỉ còn xảy ra khi KHÔNG có ai khớp tiêu chí (kể cả người đã quẹt) - máy chủ đã xoay vòng sẵn
+            tvNameTop.setText("Chưa có ai phù hợp");
             tvAgeTop.setText("");
             tvDetailsTop.setText("Hãy mở rộng bán kính tìm kiếm hoặc thay đổi bộ lọc.");
             tvDistanceTop.setText("");
@@ -517,6 +520,9 @@ public class HomeActivity extends AppCompatActivity {
                     currentProfileIndex++;
                     displayCurrentProfiles();
                     isAnimating = false;
+                    // Quẹt xong thẻ cuối: tải lượt mới ngay. Hết người mới thì máy chủ xoay vòng lại
+                    // những người đã quẹt (meta.recycled), nên người dùng không bị kẹt ở màn "Hết hồ sơ".
+                    if (currentProfileIndex >= profileList.size()) loadProfiles();
                 })
                 .start();
 

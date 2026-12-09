@@ -17,6 +17,7 @@
     "db:simulate": "node scripts/simulate-swipes.js",
     "db:simulate-chat": "node scripts/simulate-chat.js",
     "ai:compare": "node scripts/ai-compare.js",
+    "docs:check": "node scripts/check-openapi.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {

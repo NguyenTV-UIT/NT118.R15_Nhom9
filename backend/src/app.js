@@ -15,6 +15,7 @@ const homeRoutes = require('./modules/home/home.routes');
 const metaRoutes = require('./modules/meta/meta.routes');
 const chatRoutes = require('./modules/chats/chats.routes');
 const callRoutes = require('./modules/chats/calls.routes');
+const docsRoutes = require('./docs/docs.routes');
 
 const app = express();
 
@@ -37,6 +38,9 @@ app.get('/api/health', async (req, res) => {
   }
   ok(res, { status: 'ok', database, uptime: Math.round(process.uptime()) }, 'OK', database === 'up' ? 200 : 503);
 });
+
+// Swagger UI để test API: http://<host>/api/docs
+app.use('/api/docs', docsRoutes);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);

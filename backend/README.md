@@ -33,9 +33,9 @@ backend/
 │   ├── services/            # otp.service.js (OTP), mail.js (email), sms.js (SMS), push.js (thông báo đẩy)
 │   ├── utils/
 │   ├── app.js               # khai báo middleware + routes
+│   ├── docs/                # Swagger UI + OpenAPI spec (GET /api/docs)
 │   └── server.js            # khởi động HTTP server + WebSocket
 ├── uploads/                 # ảnh người dùng (không commit)
-├── postman/                 # Postman collection gọi thử API
 └── docker-compose.yml       # MySQL cho dev (tuỳ chọn)
 ```
 
@@ -170,7 +170,25 @@ Phía Android nên có class chung `BaseResponse<T>` với `success`, `message`,
 | **Realtime** | | | |
 | WS | `ws://<host>/ws` | ✔ | WebSocket: tin nhắn mới, đã đọc, đang nhập, online, tương hợp / lượt thích mới, cuộc gọi |
 
-Ví dụ gọi thử từng API có trong `postman/DatingApp.postman_collection.json`.
+Test trực tiếp từng API bằng Swagger UI: mở `http://<host>/api/docs` (xem mục **Test API bằng Swagger** bên dưới).
+
+## Test API bằng Swagger
+
+Server có sẵn Swagger UI, không cần cài thêm gì:
+
+- Trên VPS: `http://<IP-VPS>/api/docs`
+- Ở máy local: `http://localhost:3000/api/docs`
+- File đặc tả OpenAPI: `/api/docs/openapi.json` (import được vào Postman nếu cần)
+
+Cách test:
+
+1. Mở `POST /auth/login` → **Try it out** → **Execute** (tài khoản demo `an@demo.local` / `123456` sau khi `npm run db:seed`).
+2. Đăng nhập thành công thì Swagger tự gắn access token, các API có ổ khoá gọi được ngay. Muốn dùng token khác thì bấm **Authorize** và dán `accessToken`.
+3. API upload ảnh (`/users/me/photos`, `/chats/{matchId}/photos`) có nút chọn file ngay trên trang.
+
+Giao diện Swagger tải từ CDN jsDelivr (máy mở trang cần có Internet). Đặc tả nằm ở `src/docs/openapi.js`, enum và giới hạn lấy thẳng từ `meta/options.js`. Khi thêm / sửa route, chạy `npm run docs:check` để kiểm tra Swagger còn khớp với code không.
+
+WebSocket `/ws` (tin nhắn realtime, tín hiệu cuộc gọi) không test được bằng Swagger.
 
 ## Nối API cho app Android
 
@@ -523,7 +541,7 @@ Script in top 10 feed **trước / sau** khi quẹt và gu học được:
 - **An** — gu ẩn: thích người 20–23 tuổi hoặc thích "Nhiếp ảnh"
 - **Khoa** — gu ẩn: chỉ thích người trong 10 km
 
-Cùng tiêu chí khai báo (nữ, 18–35, 50 km) nhưng sau khi quẹt, feed mỗi người khác nhau và đúng gu. Kiểm tra lại qua Postman folder **6. Cá nhân hoá**.
+Cùng tiêu chí khai báo (nữ, 18–35, 50 km) nhưng sau khi quẹt, feed mỗi người khác nhau và đúng gu. Kiểm tra lại bằng `GET /home/feed` và `GET /home/taste` trên Swagger UI.
 
 **Hướng phát triển (chưa làm):** lọc cộng tác — "người có gu giống bạn cũng đã like X" (cần nhiều người dùng thật mới hiệu quả).
 

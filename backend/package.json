@@ -16,7 +16,6 @@
     "db:reset": "node scripts/db-init.js && node scripts/db-seed.js",
     "db:simulate": "node scripts/simulate-swipes.js",
     "db:simulate-chat": "node scripts/simulate-chat.js",
-    "ai:embed": "node scripts/ai-embed-all.js",
     "ai:compare": "node scripts/ai-compare.js",
     "test": "node --test test/*.test.js"
   },

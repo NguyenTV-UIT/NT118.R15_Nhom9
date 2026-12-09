@@ -1,166 +1,158 @@
 /**
- * GỢI Ý BẰNG AI - CHẠY SONG SONG VỚI THUẬT TOÁN GỐC
+ * GỢI Ý BẰNG AI (LLM) - CHẠY SONG SONG VỚI THUẬT TOÁN GỐC
  *
- * Thuật toán gốc (SQL lọc + matching.js + taste.js) giữ nguyên. Khi người dùng bật "Gợi ý bằng AI" ở màn Bộ lọc
- * (GET /api/home/search?ai=true[&aiQuery=...]):
+ * Người dùng bật "Gợi ý bằng AI" ở màn Bộ lọc -> GET /api/home/search?...&ai=true[&aiQuery=...]
  *
- *   1. SQL lọc ứng viên như cũ. Bộ lọc người dùng chọn vẫn là ranh giới cứng - AI KHÔNG thêm ai vào, không loại ai ra.
- *   2. matching.js chấm matchScore như cũ.
- *   3. AI chấm thêm aiScore (0..100) cho chính những ứng viên đó, dựa trên:
- *        - Ngữ nghĩa: vector hồ sơ (giới thiệu, nghề, sở thích, lối sống) gần với "đích" tới đâu.
- *          Đích = câu mô tả người dùng gõ (nếu có) + trung bình hồ sơ những người họ đã like + hồ sơ của chính họ.
- *        - Tiêu chí mềm AI đọc được từ câu mô tả ("không hút thuốc", "22-27 tuổi", "thích leo núi"...).
- *   4. Xếp hạng theo: (1 − β) · điểm thuật toán gốc + β · aiScore      (β = AI_WEIGHT, có câu mô tả: AI_WEIGHT_WITH_QUERY)
+ *   1. SQL lọc ứng viên theo các tiêu chí đã chọn như cũ (ranh giới cứng: giới tính, tuổi, khoảng cách, lối sống...).
+ *   2. matching.js chấm matchScore như cũ -> lấy AI_MAX_CANDIDATES người điểm cao nhất.
+ *   3. LLM (Gemini) đọc: tiêu chí đã chọn + câu mô tả thêm + hồ sơ người xem + hồ sơ từng ứng viên,
+ *      rồi tự CHỌN và XẾP HẠNG danh sách cuối, kèm điểm (aiScore) và lý do cho từng người.
+ *   4. Kết quả LLM được kiểm tra lại: chỉ giữ người có trong danh sách gửi đi, không trùng, điểm 0-100.
  *
- * AI lỗi / quá AI_TIMEOUT_MS / chưa cấu hình -> trả nguyên thứ tự của thuật toán gốc, meta.ai.used = false.
+ * Chưa có key / AI lỗi / quá AI_TIMEOUT_MS / AI không chọn ai -> trả kết quả thuật toán gốc, meta.ai.used = false.
+ * Cấu hình + chỗ để key: src/config/ai.config.js
  */
-const env = require('../../../config/env');
-const providers = require('./providers');
-const store = require('./store');
-const parser = require('./queryParser');
-const { cosine, weightedMean } = require('./vector');
+const crypto = require('crypto');
+const db = require('../../../config/db');
+const aiConfig = require('../../../config/ai.config');
+const gemini = require('./gemini');
+const prompt = require('./prompt');
 
-const NEUTRAL = 0.5;
-const STRONG = 0.75; // ngưỡng (sau chuẩn hoá trong nhóm) để ghi lý do gợi ý
-const MIN_SPREAD = 0.02; // điểm ngữ nghĩa trong nhóm gần như bằng nhau -> coi như không phân biệt được
+const REASON_MAX = 80;
+const CACHE_MAX_ENTRIES = 200;
 
-/**
- * Đích ngữ nghĩa: kết hợp câu mô tả, gu (hồ sơ đã like) và hồ sơ của chính mình.
- * Trả về { target, signals } hoặc target = null nếu không có gì.
- */
-function buildTarget({ queryVec, likedVecs = [], selfVec }) {
-  const likedCentroid = likedVecs.length ? weightedMean(likedVecs.map((vec) => ({ vec, weight: 1 }))) : null;
-  // Càng nhiều lượt like thì càng tin vào gu; ít quá thì dựa vào hồ sơ của mình nhiều hơn
-  const likedWeight = likedCentroid ? Math.min(1, likedVecs.length / 10) * 0.4 : 0;
-  const target = weightedMean([
-    { vec: queryVec, weight: 0.6 },
-    { vec: likedCentroid, weight: likedWeight },
-    { vec: selfVec, weight: 0.2 },
-  ]);
-  return {
-    target,
-    signals: { query: Boolean(queryVec), likedProfiles: likedVecs.length, ownProfile: Boolean(selfVec) },
-    dominant: queryVec ? 'query' : likedWeight >= 0.2 ? 'liked' : 'self',
-  };
+// ── dữ liệu phụ ──────────────────────────────────────────────────────────
+let interestCache = { at: 0, map: new Map() };
+async function interestNames() {
+  if (Date.now() - interestCache.at < 10 * 60 * 1000) return interestCache.map;
+  const rows = await db.query('SELECT id, name FROM interests');
+  interestCache = { at: Date.now(), map: new Map(rows.map((r) => [Number(r.id), r.name])) };
+  return interestCache.map;
 }
 
-/** Đổi điểm ngữ nghĩa thô về 0..1 trong nhóm ứng viên hiện tại (min-max). */
-function normalizeInPool(values) {
-  const present = values.filter((v) => v != null);
-  if (!present.length) return values.map(() => null);
-  const lo = Math.min(...present);
-  const hi = Math.max(...present);
-  if (hi - lo < MIN_SPREAD) return values.map((v) => (v == null ? null : NEUTRAL));
-  return values.map((v) => (v == null ? null : (v - lo) / (hi - lo)));
+async function viewerExtra(userId) {
+  const [row] = await db.query('SELECT bio, job_title FROM profiles WHERE user_id = ?', [userId]);
+  return row || {};
 }
 
+// ── cache kết quả (trong bộ nhớ) ─────────────────────────────────────────
+const cache = new Map();
+function cacheGet(key) {
+  const hit = cache.get(key);
+  if (!hit) return null;
+  if (hit.expires < Date.now()) {
+    cache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+function cacheSet(key, value) {
+  if (aiConfig.cacheSeconds <= 0) return;
+  if (cache.size >= CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value); // bỏ mục cũ nhất
+  cache.set(key, { value, expires: Date.now() + aiConfig.cacheSeconds * 1000 });
+}
+
+// ── kiểm tra kết quả LLM ─────────────────────────────────────────────────
+const cleanReason = (s) => {
+  const t = String(s ?? '').replace(/[\r\n\t<>]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length > REASON_MAX ? `${t.slice(0, REASON_MAX - 1)}…` : t;
+};
+
 /**
- * Phần thuần (không I/O) - dễ test. Gắn aiScore, finalRank, aiReason vào từng phần tử của scored.
- * scored: [{ row, c, rankScore }]   (từ home.service.findCandidates)
- * ctx: { target, dominant, vectors: Map, profiles: Map, prefs, beta }
+ * raw: JSON model trả về; n: số ứng viên đã gửi; limit: tối đa bao nhiêu người.
+ * Trả về { picks: [{ ma, score, reason }], understood } - đã lọc ma lạ / trùng, kẹp điểm 0..100.
  */
-function blend(scored, { target, dominant, vectors, profiles, prefs, beta }) {
-  const raw = scored.map((s) => {
-    const vec = vectors.get(Number(s.row.id));
-    return target && vec ? cosine(target, vec) : null;
-  });
-  const sem = normalizeInPool(raw);
-  const hasPrefs = parser.countPrefs(prefs) > 0;
-
-  scored.forEach((s, i) => {
-    const prof = profiles.get(Number(s.row.id));
-    const pf = hasPrefs ? parser.prefsFit(prefs, { ...s.c, interestNames: prof?.interestNames }) : null;
-    const semFit = sem[i];
-    let fit;
-    if (semFit != null && pf != null) fit = 0.5 * semFit + 0.5 * pf;
-    else fit = semFit ?? pf ?? NEUTRAL; // hồ sơ trống & không có tiêu chí -> trung lập, không bị phạt
-
-    s.aiScore = Math.round(fit * 100);
-    s.finalRank = (1 - beta) * s.rankScore + beta * s.aiScore;
-
-    if (pf != null && pf >= 0.99) s.aiReason = 'AI: khớp mô tả của bạn';
-    else if (semFit != null && semFit >= STRONG) {
-      s.aiReason = {
-        query: 'AI: hợp với mô tả của bạn',
-        liked: 'AI: giống những người bạn đã thích',
-        self: 'AI: hồ sơ hợp với bạn',
-      }[dominant];
-    }
-  });
+function validatePicks(raw, n, limit) {
+  const seen = new Set();
+  const picks = [];
+  for (const p of Array.isArray(raw?.picks) ? raw.picks : []) {
+    const ma = Number(p?.ma);
+    if (!Number.isInteger(ma) || ma < 1 || ma > n || seen.has(ma)) continue;
+    seen.add(ma);
+    const score = Math.max(0, Math.min(100, Math.round(Number(p.score) || 0)));
+    picks.push({ ma, score, reason: cleanReason(p.reason) });
+    if (picks.length >= limit) break;
+  }
+  // Model đã xếp hạng; sắp lại theo điểm để chắc thứ tự khớp điểm (giữ thứ tự model khi bằng điểm)
+  picks.sort((a, b) => b.score - a.score);
+  return { picks, understood: cleanReason(raw?.understood).slice(0, 200) };
 }
 
 function withTimeout(promise, ms, controller) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => {
-      controller.abort();
-      reject(new providers.AiUnavailableError(`AI phản hồi quá ${ms} ms`));
+      reject(new gemini.AiUnavailableError(`AI phản hồi quá ${Math.round(ms / 1000)} giây`)); // báo lỗi trước
+      controller.abort(); // rồi mới huỷ request đang chờ
     }, ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+const fallback = (reason, extra = {}) => ({ ordered: null, meta: { enabled: true, used: false, reason, ...extra } });
+
 /**
- * Chấm điểm AI cho danh sách ứng viên đã qua thuật toán gốc.
- * Luôn trả về meta (không throw): { enabled, used, reason?, ... }
+ * viewer: loadViewer(); f: bộ lọc lần này; pool: ứng viên đã chấm điểm, xếp theo thuật toán gốc (cao -> thấp);
+ * query: câu mô tả thêm (có thể rỗng).
+ * Trả về { ordered: [phần tử của pool, gắn aiScore + aiReason] | null, meta }. Không bao giờ throw.
  */
-async function rerank({ viewerId, scored, query }) {
-  const provider = providers.current();
-  if (!provider) return { enabled: false, used: false, reason: 'AI đang tắt trên server (AI_PROVIDER=off)' };
-  if (!scored.length) return { enabled: true, used: false, reason: 'Không có ứng viên để chấm' };
+async function rank({ viewer, f, pool, query }) {
+  if (!aiConfig.enabled) return { ordered: null, meta: { enabled: false, used: false, reason: 'AI đang tắt trên server (AI_ENABLED=false)' } };
+  if (!aiConfig.geminiApiKey) return fallback('Chưa cấu hình GEMINI_API_KEY, đang dùng thuật toán gốc');
+  if (!pool.length) return fallback('Không có ứng viên nào thoả bộ lọc');
 
-  const controller = new AbortController();
   const started = Date.now();
+  const sent = pool.slice(0, aiConfig.maxCandidates);
   try {
-    return await withTimeout(rerankInner({ viewerId, scored, query, provider, signal: controller.signal }), env.ai.timeoutMs, controller);
+    const names = await interestNames();
+    const criteria = prompt.describeCriteria(f, names);
+    const viewerLines = prompt.describeViewer(viewer, await viewerExtra(viewer.id), names);
+    const cards = sent.map((s, i) => prompt.candidateCard(i + 1, s, names));
+    const user = prompt.buildUserMessage({ criteria, query, viewerLines, cards, limit: f.limit });
+
+    const key = crypto
+      .createHash('sha256')
+      .update(JSON.stringify([aiConfig.model, viewer.id, user]))
+      .digest('hex');
+    let result = cacheGet(key);
+    const cached = Boolean(result);
+    if (!result) {
+      const controller = new AbortController();
+      const raw = await withTimeout(
+        gemini.generateJson({ system: prompt.SYSTEM_PROMPT, user, schema: prompt.RESPONSE_SCHEMA }, controller.signal),
+        aiConfig.timeoutMs,
+        controller,
+      );
+      result = validatePicks(raw, sent.length, f.limit);
+      if (result.picks.length) cacheSet(key, result);
+    }
+    if (!result.picks.length) return fallback('AI không chọn được ai phù hợp, đang dùng thuật toán gốc', { considered: sent.length });
+
+    const ordered = result.picks.map(({ ma, score, reason }) => {
+      const s = sent[ma - 1];
+      s.aiScore = score;
+      s.aiReason = reason ? `AI: ${reason}` : null;
+      return s;
+    });
+    return {
+      ordered,
+      meta: {
+        enabled: true,
+        used: true,
+        model: aiConfig.model,
+        understood: result.understood, // app hiện "AI hiểu: ..." cho người dùng kiểm tra
+        criteria, // các tiêu chí đã gửi cho AI
+        considered: sent.length, // số ứng viên AI đã đọc
+        picked: ordered.length, // số người AI chọn
+        cached,
+        tookMs: Date.now() - started,
+      },
+    };
   } catch (err) {
-    for (const s of scored) delete s.finalRank; // dùng lại thứ tự gốc
     console.warn('[ai] dùng thuật toán gốc:', err.message);
-    return { enabled: true, used: false, provider: provider.name, reason: 'AI tạm thời không phản hồi, đang dùng thuật toán gốc', tookMs: Date.now() - started };
+    const reason = err instanceof gemini.AiUnavailableError ? err.message : 'AI tạm thời không phản hồi';
+    return fallback(`${reason}, đang dùng thuật toán gốc`, { tookMs: Date.now() - started });
   }
 }
 
-async function rerankInner({ viewerId, scored, query, provider, signal }) {
-  const started = Date.now();
-  const names = await store.interestNames();
-
-  // Ứng viên điểm gốc cao được tính vector trước (giới hạn số hồ sơ mới mỗi lần gọi)
-  const byBase = [...scored].sort((a, b) => b.rankScore - a.rankScore).map((s) => Number(s.row.id));
-  const liked = await store.likedUserIds(viewerId);
-
-  const [parsed, queryVec, emb] = await Promise.all([
-    query ? parser.parseQuery(query, names, provider, signal) : null,
-    query ? provider.embed([query], signal).then((v) => v[0]) : null,
-    store.getVectors([viewerId, ...byBase, ...liked], provider, { maxNew: env.ai.maxNewEmbeddingsPerRequest, signal }),
-  ]);
-
-  const { target, signals, dominant } = buildTarget({
-    queryVec,
-    likedVecs: liked.map((id) => emb.vectors.get(id)).filter(Boolean),
-    selfVec: emb.vectors.get(viewerId),
-  });
-  const prefs = parsed?.prefs || null;
-  if (!target && !parser.countPrefs(prefs)) {
-    return { enabled: true, used: false, provider: provider.name, reason: 'Hồ sơ của bạn chưa có giới thiệu / sở thích để AI so sánh' };
-  }
-
-  // Đã quá thời gian (rerank đã trả thứ tự gốc) -> không ghi điểm AI vào kết quả nữa
-  if (signal.aborted) throw new providers.AiUnavailableError('Đã huỷ do quá thời gian');
-  const beta = Math.min(1, Math.max(0, query ? env.ai.weightWithQuery : env.ai.weight));
-  blend(scored, { target, dominant, vectors: emb.vectors, profiles: emb.profiles, prefs, beta });
-
-  return {
-    enabled: true,
-    used: true,
-    provider: provider.name,
-    weight: beta,
-    query: query || null,
-    understood: prefs ? parser.describePrefs(prefs) : [], // app hiện "AI hiểu: ..." để người dùng kiểm tra
-    parsedBy: parsed?.source || null,
-    signals,
-    embeddings: emb.stats,
-    tookMs: Date.now() - started,
-  };
-}
-
-module.exports = { rerank, blend, buildTarget, normalizeInPool };
+module.exports = { rank, validatePicks, _cache: cache };

@@ -14,7 +14,7 @@ function arg(name) {
 
 const line = (u, i) =>
   `${String(i + 1).padStart(2)}. ${(u.displayName || `#${u.id}`).padEnd(14)} gốc ${String(u.matchScore).padStart(3)}` +
-  (u.aiScore != null ? ` | AI ${String(u.aiScore).padStart(3)} | hạng gốc ${u.baselineRank}` : '') +
+  (u.aiScore != null ? ` | AI ${String(u.aiScore).padStart(3)} | hạng gốc ${String(u.baselineRank).padStart(3)}` : '') +
   (u.reasons?.length ? `  - ${u.reasons.join('; ')}` : '');
 
 async function main() {

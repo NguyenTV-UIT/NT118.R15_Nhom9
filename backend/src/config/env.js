@@ -90,21 +90,7 @@ const env = {
   // Số ảnh tối thiểu để hoàn tất hồ sơ (app yêu cầu 2)
   onboardingMinPhotos: Number(process.env.ONBOARDING_MIN_PHOTOS ?? 2),
 
-  // Gợi ý bằng AI (lựa chọn thêm ở màn Bộ lọc, chạy song song với thuật toán gốc). Xem src/modules/home/ai/
-  ai: {
-    // gemini = gọi Gemini API; local = vector từ khoá chạy ngay trên server (không cần key, dùng để demo/test); off = tắt
-    provider: process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : 'local'),
-    geminiApiKey: process.env.GEMINI_API_KEY || '',
-    embedModel: process.env.AI_EMBED_MODEL || 'gemini-embedding-001',
-    embedDims: Number(process.env.AI_EMBED_DIMS || 768),
-    // Model đọc câu mô tả tự do ("không hút thuốc, thích leo núi...") -> tiêu chí. Bỏ trống = chỉ dùng embedding
-    chatModel: process.env.AI_CHAT_MODEL ?? 'gemini-3.5-flash-lite',
-    // Tỉ trọng điểm AI khi trộn với matchScore của thuật toán gốc (0..1); có câu mô tả thì dùng weightWithQuery
-    weight: Number(process.env.AI_WEIGHT || 0.3),
-    weightWithQuery: Number(process.env.AI_WEIGHT_WITH_QUERY || 0.5),
-    timeoutMs: Number(process.env.AI_TIMEOUT_MS || 2500), // quá thời gian -> trả kết quả thuật toán gốc
-    maxNewEmbeddingsPerRequest: Number(process.env.AI_MAX_NEW_EMBEDDINGS || 100),
-  },
+  // Gợi ý bằng AI: cấu hình riêng ở src/config/ai.config.js
 };
 
 env.isProduction = env.nodeEnv === 'production';

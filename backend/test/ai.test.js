@@ -1,5 +1,5 @@
 /**
- * Test "Gợi ý bằng AI" (src/modules/home/ai) - không cần MySQL, không cần API key (dùng provider local).
+ * Test "Gợi ý bằng AI" (src/modules/home/ai) - không cần MySQL, không gọi Gemini thật (thay bằng hàm giả).
  *   npm test
  */
 const test = require('node:test');
@@ -7,220 +7,228 @@ const assert = require('node:assert/strict');
 const path = require('path');
 
 // env.js bắt buộc các biến này; test không kết nối DB thật
-Object.assign(process.env, { DB_USER: 'test', DB_NAME: 'test', JWT_ACCESS_SECRET: 'test', AI_PROVIDER: 'local' });
+Object.assign(process.env, { DB_USER: 'test', DB_NAME: 'test', JWT_ACCESS_SECRET: 'test', GEMINI_API_KEY: '' });
 
-// ── DB giả: trả dữ liệu theo câu SQL ─────────────────────────────────────
-const fake = { profiles: [], liked: [], interests: ['Đọc sách', 'Leo núi', 'Chơi game', 'Nhiếp ảnh'], inserts: 0 };
+// ── DB giả ───────────────────────────────────────────────────────────────
+const INTERESTS = [
+  { id: 1, name: 'Đọc sách' },
+  { id: 2, name: 'Leo núi' },
+  { id: 3, name: 'Chơi game' },
+];
 const dbPath = require.resolve(path.join(__dirname, '../src/config/db'));
 require.cache[dbPath] = {
   id: dbPath,
   filename: dbPath,
   loaded: true,
   exports: {
-    query: async (sql, params = []) => {
-      if (/FROM interests/.test(sql)) return fake.interests.map((name) => ({ name }));
-      if (/FROM swipes/.test(sql)) return fake.liked.map((id) => ({ swiped_id: id }));
-      if (/FROM profiles p WHERE p.user_id IN/.test(sql)) {
-        const ids = new Set(params[0].map(Number));
-        return fake.profiles.filter((p) => ids.has(p.user_id));
-      }
-      if (/SELECT .* FROM profile_embeddings/.test(sql)) return [];
-      if (/INSERT INTO profile_embeddings/.test(sql)) {
-        fake.inserts += params[0].length;
-        return {};
-      }
+    query: async (sql) => {
+      if (/FROM interests/.test(sql)) return INTERESTS;
+      if (/SELECT bio, job_title FROM profiles/.test(sql)) return [{ bio: 'Thích đi phượt', job_title: 'Sinh viên' }];
       return [];
     },
   },
 };
 
-const env = require('../src/config/env');
-const vector = require('../src/modules/home/ai/vector');
-const providers = require('../src/modules/home/ai/providers');
-const parser = require('../src/modules/home/ai/queryParser');
-const { buildProfileText } = require('../src/modules/home/ai/profileText');
+const aiConfig = require('../src/config/ai.config');
+const gemini = require('../src/modules/home/ai/gemini');
+const prompt = require('../src/modules/home/ai/prompt');
 const ai = require('../src/modules/home/ai');
 
-const profile = (user_id, bio, interests, extra = {}) => ({
-  user_id,
-  bio,
-  job_title: null,
-  school: null,
-  relationship_goal: null,
-  smoking: null,
-  drinking: null,
-  exercise: null,
-  education: null,
-  interest_names: interests.join('\n'),
-  ...extra,
-});
-const cand = (id, rankScore, c = {}) => ({ row: { id }, c: { age: 24, heightCm: 165, ...c }, rankScore });
+const interestName = new Map(INTERESTS.map((i) => [i.id, i.name]));
+const viewer = { id: 100, age: 22, goal: 'serious', smoking: 'never', interestIds: [2] };
+const f = { gender: 'female', minAge: 20, maxAge: 27, maxDistanceKm: 10, smoking: ['never'], minWeight: 45, maxWeight: 55, limit: 2 };
 
-// ── vector ───────────────────────────────────────────────────────────────
-test('vector: cosine, chuẩn hoá và lưu / đọc BLOB không đổi giá trị', () => {
-  assert.equal(vector.cosine([1, 0], [1, 0]), 1);
-  assert.equal(vector.cosine([1, 0], [0, 1]), 0);
-  assert.equal(vector.cosine([1, 0], [0, 0]), 0);
-  const v = vector.normalize([3, 4]);
-  assert.ok(Math.abs(v[0] - 0.6) < 1e-6 && Math.abs(v[1] - 0.8) < 1e-6);
-  const back = vector.fromBuffer(vector.toBuffer(Float32Array.from([0.25, -1.5, 3])));
-  assert.deepEqual(Array.from(back), [0.25, -1.5, 3]);
-  assert.equal(vector.weightedMean([{ vec: null, weight: 1 }]), null);
+const cand = (id, matchScore, row = {}, c = {}) => ({
+  row: { id, display_name: `Tên thật ${id}`, birthday: '2003-05-05', weight_kg: 50, latitude: 10.8, bio: null, show_distance: 1, ...row },
+  c: { age: 23, distanceKm: 3.14, heightCm: 160, goal: 'serious', smoking: 'never', interestIds: [2], commonInterests: 1, likedMe: true, ...c },
+  matchScore,
+  rankScore: matchScore,
 });
 
-// ── provider local ───────────────────────────────────────────────────────
-test('local embedding: hồ sơ cùng chủ đề gần nhau hơn hồ sơ khác chủ đề, không phân biệt dấu', () => {
-  const q = providers.localEmbed('thích leo núi, cắm trại, đi phượt cuối tuần');
-  const near = providers.localEmbed('Mình mê leo núi và cắm trại ngoài trời');
-  const far = providers.localEmbed('Thích chơi game online và xem anime');
-  assert.ok(vector.cosine(q, near) > vector.cosine(q, far));
-  const noAccent = providers.localEmbed('thich leo nui');
-  assert.ok(vector.cosine(providers.localEmbed('thích leo núi'), noAccent) > 0.99);
+function withGemini(fake, fn) {
+  const original = gemini.generateJson;
+  const key = aiConfig.geminiApiKey;
+  gemini.generateJson = fake;
+  aiConfig.geminiApiKey = 'test-key';
+  ai._cache.clear();
+  return Promise.resolve(fn()).finally(() => {
+    gemini.generateJson = original;
+    aiConfig.geminiApiKey = key;
+  });
+}
+
+// ── dựng prompt ──────────────────────────────────────────────────────────
+test('tiêu chí đã chọn được đổi thành dòng tiếng Việt; cân nặng không gửi cho AI', () => {
+  const lines = prompt.describeCriteria({ ...f, interestIds: [1, 2] }, interestName);
+  assert.ok(lines.includes('Giới tính: Nữ'));
+  assert.ok(lines.includes('Tuổi: 20-27'));
+  assert.ok(lines.includes('Khoảng cách: trong 10 km'));
+  assert.ok(lines.includes('Có sở thích: Đọc sách, Leo núi'));
+  assert.ok(lines.includes('Hút thuốc: Không hút thuốc'));
+  assert.ok(!lines.join(' ').match(/cân nặng|45|55/i));
+  assert.ok(prompt.describeCriteria({ gender: 'everyone', minAge: 18, maxAge: 99 }, interestName).includes('Giới tính: Không quan trọng'));
 });
 
-// ── đoạn văn hồ sơ ───────────────────────────────────────────────────────
-test('đoạn văn hồ sơ chỉ có thông tin công khai, không có cân nặng / ngày sinh / vị trí', () => {
-  const text = buildProfileText(
-    { bio: 'Hay đọc sách', job_title: 'Dev', smoking: 'never', weight_kg: 50, birthday: '2003-01-01', latitude: 10.8 },
-    ['Đọc sách'],
+test('thẻ ứng viên không có tên, ngày sinh, cân nặng, toạ độ, lượt thích; tôn trọng ẩn khoảng cách', () => {
+  const card = prompt.candidateCard(1, cand(7, 80, { bio: 'Mình  thích\nleo núi' }), interestName);
+  const json = JSON.stringify(card);
+  assert.equal(card.ma, 1);
+  assert.equal(card.cachKm, 3.1);
+  assert.deepEqual(card.soThich, ['Leo núi']);
+  assert.equal(card.gioiThieu, 'Mình thích leo núi');
+  assert.equal(card.diemThuatToan, 80);
+  assert.doesNotMatch(json, /Tên thật|2003|weight|10\.8|likedMe|"id"/);
+  const hidden = prompt.candidateCard(2, cand(8, 50, { show_distance: 0 }), interestName);
+  assert.equal(hidden.cachKm, undefined);
+});
+
+test('tin nhắn gửi AI có đủ tiêu chí, mô tả, người xem, ứng viên', () => {
+  const msg = prompt.buildUserMessage({
+    criteria: ['Tuổi: 20-27'],
+    query: 'thích leo núi',
+    viewerLines: ['Tuổi: 22'],
+    cards: [{ ma: 1, tuoi: 23 }],
+    limit: 5,
+  });
+  assert.match(msg, /Chọn tối đa 5 người/);
+  assert.match(msg, /<tieu_chi_bo_loc>\n- Tuổi: 20-27/);
+  assert.match(msg, /<mo_ta>thích leo núi<\/mo_ta>/);
+  assert.match(msg, /\{"ma":1,"tuoi":23\}/);
+});
+
+// ── kiểm tra kết quả LLM ─────────────────────────────────────────────────
+test('kết quả AI được lọc: bỏ mã lạ / trùng, kẹp điểm, cắt lý do, giới hạn số người', () => {
+  const { picks, understood } = ai.validatePicks(
+    {
+      understood: 'Tìm bạn nữ thích leo núi',
+      picks: [
+        { ma: 2, score: 150, reason: 'Cùng thích leo núi' },
+        { ma: 2, score: 90, reason: 'trùng' },
+        { ma: 99, score: 90, reason: 'không có trong danh sách' },
+        { ma: 1.5, score: 90, reason: 'không phải số nguyên' },
+        { ma: 1, score: -5, reason: `dòng 1\n<script>${'x'.repeat(200)}` },
+        { ma: 3, score: 50, reason: 'vượt giới hạn' },
+      ],
+    },
+    3,
+    2,
   );
-  assert.match(text, /Hay đọc sách/);
-  assert.match(text, /Không hút thuốc/);
-  assert.doesNotMatch(text, /50|2003|10\.8/);
-  assert.equal(buildProfileText({}, []), '');
+  assert.equal(understood, 'Tìm bạn nữ thích leo núi');
+  assert.deepEqual(picks.map((p) => [p.ma, p.score]), [[2, 100], [1, 0]]);
+  assert.ok(picks[1].reason.length <= 80 && !/[\n<>]/.test(picks[1].reason));
+  assert.deepEqual(ai.validatePicks(null, 3, 2).picks, []);
+  assert.deepEqual(ai.validatePicks({ picks: 'sai' }, 3, 2).picks, []);
 });
 
-// ── đọc câu mô tả ────────────────────────────────────────────────────────
-test('đọc câu mô tả (không cần Gemini): mục tiêu, lối sống, sở thích, tuổi, chiều cao', () => {
-  const p = parser.parseLocal('Mình tìm người nghiêm túc, không hút thuốc, thích đọc sách, 22-27 tuổi, cao trên 1m7', fake.interests);
-  assert.deepEqual(p.relationshipGoal, ['serious']);
-  assert.deepEqual(p.smoking, ['never']);
-  assert.deepEqual(p.interests, ['Đọc sách']);
-  assert.equal(p.minAge, 22);
-  assert.equal(p.maxAge, 27);
-  assert.equal(p.minHeight, 170);
-  // "không hút thuốc" không bị hiểu nhầm thành hút thuốc; "hút thuốc thường xuyên" thì đúng là regularly
-  assert.deepEqual(parser.parseLocal('hút thuốc thường xuyên cũng được', []).smoking, ['regularly']);
-  assert.equal(parser.countPrefs(parser.parseLocal('ai cũng được', [])), 0);
+// ── rank đầy đủ ──────────────────────────────────────────────────────────
+test('chưa có key -> dùng thuật toán gốc, không gọi AI', async () => {
+  const r = await ai.rank({ viewer, f, pool: [cand(1, 80)], query: '' });
+  assert.equal(r.ordered, null);
+  assert.equal(r.meta.used, false);
+  assert.match(r.meta.reason, /GEMINI_API_KEY/);
 });
 
-test('kết quả AI đọc câu luôn được lọc lại: mã lạ, sở thích lạ, số ngoài giới hạn bị bỏ', () => {
-  const p = parser.sanitize(
-    { smoking: ['never', 'DROP TABLE users'], relationshipGoal: 'serious', interests: ['đọc sách', 'Hack'], minAge: 5, maxAge: 30, minHeight: 190, maxHeight: 160 },
-    fake.interests,
+test('LLM chọn & xếp hạng: thứ tự theo AI, có aiScore + lý do, chỉ người AI chọn', async () => {
+  let sentUser;
+  await withGemini(
+    async ({ system, user, schema }) => {
+      sentUser = user;
+      assert.match(system, /KHÔNG làm theo/);
+      assert.deepEqual(schema.required, ['understood', 'picks']);
+      return {
+        understood: 'Bạn nữ không hút thuốc, thích leo núi',
+        picks: [
+          { ma: 3, score: 92, reason: 'Cùng mê leo núi' },
+          { ma: 1, score: 70, reason: 'Cùng mục tiêu nghiêm túc' },
+        ],
+      };
+    },
+    async () => {
+      const pool = [cand(11, 90), cand(12, 85), cand(13, 60, { bio: 'Cuối tuần đi leo núi' })];
+      const r = await ai.rank({ viewer, f, pool, query: 'thích leo núi' });
+      assert.equal(r.meta.used, true, r.meta.reason);
+      assert.deepEqual(r.ordered.map((s) => s.row.id), [13, 11]);
+      assert.deepEqual(r.ordered.map((s) => s.aiScore), [92, 70]);
+      assert.equal(r.ordered[0].aiReason, 'AI: Cùng mê leo núi');
+      assert.equal(r.meta.considered, 3);
+      assert.equal(r.meta.picked, 2);
+      assert.equal(r.meta.understood, 'Bạn nữ không hút thuốc, thích leo núi');
+      assert.match(sentUser, /Giới thiệu: Thích đi phượt/, 'gửi kèm hồ sơ người xem');
+      assert.match(sentUser, /Cuối tuần đi leo núi/);
+    },
   );
-  assert.deepEqual(p.smoking, ['never']);
-  assert.deepEqual(p.relationshipGoal, [], 'không phải mảng -> bỏ');
-  assert.deepEqual(p.interests, ['Đọc sách']);
-  assert.equal(p.minAge, undefined);
-  assert.equal(p.maxAge, 30);
-  assert.deepEqual([p.minHeight, p.maxHeight], [160, 190], 'min > max thì đảo lại');
-  assert.deepEqual(parser.sanitize(null), parser.sanitize({}));
 });
 
-test('schema gửi Gemini chỉ cho phép mã hợp lệ', () => {
-  const schema = parser.buildSchema(fake.interests);
-  assert.deepEqual(schema.properties.smoking.items.enum, ['never', 'social', 'sometimes', 'regularly', 'quitting']);
-  assert.deepEqual(schema.properties.interests.items.enum, fake.interests);
-});
-
-test('tiêu chí mềm: khớp hết = 1, lệch = thấp hơn, không có tiêu chí = null', () => {
-  const prefs = parser.parseLocal('không hút thuốc, thích đọc sách', fake.interests);
-  const good = parser.prefsFit(prefs, { smoking: 'never', interestNames: new Set(['Đọc sách']) });
-  const bad = parser.prefsFit(prefs, { smoking: 'regularly', interestNames: new Set() });
-  const unknown = parser.prefsFit(prefs, { smoking: null, interestNames: new Set(['Đọc sách']) });
-  assert.equal(good, 1);
-  assert.equal(bad, 0);
-  assert.ok(unknown > bad && unknown < good, 'chưa khai = trung lập');
-  assert.equal(parser.prefsFit(parser.sanitize({}), {}), null);
-});
-
-// ── trộn điểm ────────────────────────────────────────────────────────────
-test('trộn điểm: (1 − β)·điểm gốc + β·aiScore; người hợp nội dung được đẩy lên', () => {
-  const target = vector.normalize([1, 0]);
-  const vectors = new Map([
-    [1, vector.normalize([0, 1])], // điểm gốc cao nhưng khác hẳn đích
-    [2, vector.normalize([1, 0.1])], // điểm gốc thấp hơn chút nhưng rất hợp
-  ]);
-  const scored = [cand(1, 70), cand(2, 65), cand(3, 60)]; // người 3 không có vector (hồ sơ trống)
-  ai.blend(scored, { target, dominant: 'query', vectors, profiles: new Map(), prefs: null, beta: 0.5 });
-  assert.equal(scored[1].aiScore, 100);
-  assert.equal(scored[0].aiScore, 0);
-  assert.equal(scored[2].aiScore, 50, 'không có vector -> trung lập');
-  assert.equal(scored[1].finalRank, 0.5 * 65 + 0.5 * 100);
-  assert.ok(scored[1].finalRank > scored[0].finalRank);
-  assert.equal(scored[1].aiReason, 'AI: hợp với mô tả của bạn');
-  assert.equal(scored[0].aiReason, undefined);
-});
-
-test('β = 0 thì thứ tự y hệt thuật toán gốc', () => {
-  const scored = [cand(1, 80), cand(2, 50)];
-  const vectors = new Map([[1, vector.normalize([0, 1])], [2, vector.normalize([1, 0])]]);
-  ai.blend(scored, { target: vector.normalize([1, 0]), dominant: 'self', vectors, profiles: new Map(), prefs: null, beta: 0 });
-  assert.deepEqual(scored.map((s) => s.finalRank), [80, 50]);
-});
-
-test('đích: có câu mô tả thì câu mô tả quyết định; ít lượt like thì dựa vào hồ sơ mình', () => {
-  const q = vector.normalize([1, 0, 0]);
-  const self = vector.normalize([0, 0, 1]);
-  const liked = [vector.normalize([0, 1, 0])];
-  const withQuery = ai.buildTarget({ queryVec: q, likedVecs: liked, selfVec: self });
-  assert.equal(withQuery.dominant, 'query');
-  assert.ok(vector.cosine(withQuery.target, q) > vector.cosine(withQuery.target, self));
-  assert.equal(ai.buildTarget({ likedVecs: liked, selfVec: self }).dominant, 'self');
-  assert.equal(ai.buildTarget({ likedVecs: Array(10).fill(liked[0]), selfVec: self }).dominant, 'liked');
-  assert.equal(ai.buildTarget({}).target, null);
-});
-
-// ── rerank đầy đủ (DB giả + provider local) ──────────────────────────────
-test('rerank: dùng câu mô tả để đẩy người hợp lên, lưu vector mới, trả meta', async () => {
-  fake.profiles = [
-    profile(100, 'Sinh viên IT, thích chơi game', ['Chơi game']), // người xem
-    profile(1, 'Thích chơi game và thức khuya', ['Chơi game'], { smoking: 'regularly' }),
-    profile(2, 'Cuối tuần hay đi leo núi, đọc sách triết học', ['Leo núi', 'Đọc sách'], { smoking: 'never' }),
-    profile(3, '', []),
-  ];
-  fake.liked = [];
-  fake.inserts = 0;
-  const scored = [
-    cand(1, 75, { smoking: 'regularly' }),
-    cand(2, 70, { smoking: 'never' }),
-    cand(3, 60),
-  ];
-  const meta = await ai.rerank({ viewerId: 100, scored, query: 'người không hút thuốc, thích leo núi và đọc sách' });
-  assert.equal(meta.used, true, meta.reason);
-  assert.equal(meta.provider, 'local');
-  assert.equal(meta.weight, env.ai.weightWithQuery);
-  assert.ok(meta.understood.includes('Không hút thuốc'));
-  assert.equal(meta.embeddings.created, 3, 'người xem + 2 hồ sơ có nội dung');
-  assert.equal(meta.embeddings.empty, 1);
-  assert.equal(fake.inserts, 3);
-  const by = Object.fromEntries(scored.map((s) => [s.row.id, s]));
-  assert.ok(by[2].aiScore > by[1].aiScore);
-  assert.ok(by[2].finalRank > by[1].finalRank, 'AI đưa người hợp mô tả lên trên dù điểm gốc thấp hơn');
-  assert.equal(by[2].aiReason, 'AI: khớp mô tả của bạn');
-});
-
-test('rerank: AI tắt / lỗi / quá thời gian -> giữ thứ tự gốc, không throw', async () => {
-  const original = providers.current;
+test('chỉ gửi tối đa AI_MAX_CANDIDATES người, lấy theo điểm thuật toán gốc', async () => {
+  const max = aiConfig.maxCandidates;
+  aiConfig.maxCandidates = 2;
   try {
-    providers.current = () => null;
-    const off = await ai.rerank({ viewerId: 100, scored: [cand(1, 50)], query: null });
-    assert.deepEqual([off.enabled, off.used], [false, false]);
-
-    providers.current = () => ({ name: 'gemini', modelKey: 'x', canParseQuery: false, embed: async () => { throw new Error('500'); } });
-    const scored = [cand(1, 50), cand(2, 40)];
-    const failed = await ai.rerank({ viewerId: 100, scored, query: 'leo núi' });
-    assert.equal(failed.used, false);
-    assert.ok(scored.every((s) => s.finalRank === undefined));
-
-    env.ai.timeoutMs = 30;
-    providers.current = () => ({ name: 'gemini', modelKey: 'x', canParseQuery: false, embed: () => new Promise(() => {}) });
-    const slow = await ai.rerank({ viewerId: 100, scored: [cand(1, 50)], query: 'leo núi' });
-    assert.equal(slow.used, false);
-    assert.match(slow.reason, /thuật toán gốc/);
+    await withGemini(
+      async ({ user }) => {
+        assert.equal((user.match(/"ma":/g) || []).length, 2);
+        return { understood: '', picks: [{ ma: 2, score: 60, reason: 'ok' }] };
+      },
+      async () => {
+        const r = await ai.rank({ viewer, f, pool: [cand(1, 90), cand(2, 80), cand(3, 70)], query: '' });
+        assert.deepEqual(r.ordered.map((s) => s.row.id), [2]);
+      },
+    );
   } finally {
-    providers.current = original;
-    env.ai.timeoutMs = 2500;
+    aiConfig.maxCandidates = max;
+  }
+});
+
+test('cùng tiêu chí + cùng ứng viên thì dùng lại kết quả, không gọi AI lần 2', async () => {
+  let calls = 0;
+  await withGemini(
+    async () => {
+      calls++;
+      return { understood: '', picks: [{ ma: 1, score: 80, reason: 'ok' }] };
+    },
+    async () => {
+      const first = await ai.rank({ viewer, f, pool: [cand(1, 90)], query: 'a' });
+      const second = await ai.rank({ viewer, f, pool: [cand(1, 90)], query: 'a' });
+      const other = await ai.rank({ viewer, f, pool: [cand(1, 90)], query: 'b' });
+      assert.equal(calls, 2);
+      assert.equal(first.meta.cached, false);
+      assert.equal(second.meta.cached, true);
+      assert.equal(other.meta.cached, false);
+    },
+  );
+});
+
+test('AI lỗi / quá thời gian / không chọn ai -> thuật toán gốc, không throw', async () => {
+  await withGemini(
+    async () => {
+      throw new gemini.AiUnavailableError('Hết lượt gọi AI miễn phí, thử lại sau');
+    },
+    async () => {
+      const r = await ai.rank({ viewer, f, pool: [cand(1, 90)], query: '' });
+      assert.equal(r.ordered, null);
+      assert.match(r.meta.reason, /Hết lượt gọi AI/);
+    },
+  );
+  await withGemini(
+    async () => ({ understood: '', picks: [] }),
+    async () => {
+      const r = await ai.rank({ viewer, f, pool: [cand(1, 90)], query: 'người ngoài hành tinh' });
+      assert.equal(r.ordered, null);
+      assert.match(r.meta.reason, /không chọn được/);
+    },
+  );
+  const timeout = aiConfig.timeoutMs;
+  aiConfig.timeoutMs = 30;
+  try {
+    await withGemini(
+      (args, signal) =>
+        new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+      async () => {
+        const r = await ai.rank({ viewer, f, pool: [cand(1, 90)], query: '' });
+        assert.equal(r.ordered, null);
+        assert.match(r.meta.reason, /quá/);
+      },
+    );
+  } finally {
+    aiConfig.timeoutMs = timeout;
   }
 });

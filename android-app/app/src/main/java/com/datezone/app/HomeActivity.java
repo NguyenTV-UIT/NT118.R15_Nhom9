@@ -172,7 +172,7 @@ public class HomeActivity extends AppCompatActivity {
         profileList.clear();
         currentProfileIndex = 0;
         displayCurrentProfiles();
-        tvNameTop.setText("Đang tải hồ sơ…");
+        tvNameTop.setText(searchQuery.contains("ai=true") ? "AI đang chọn người phù hợp…" : "Đang tải hồ sơ…");
         tvDetailsTop.setText("");
         tvDistanceTop.setText("");
         String path = searchQuery.isEmpty() ? "home/feed?limit=20" : "home/search?" + searchQuery;
@@ -204,10 +204,10 @@ public class HomeActivity extends AppCompatActivity {
         if (ai == null) return;
         String text;
         if (ai.optBoolean("used")) {
-            JSONArray understood = ai.optJSONArray("understood");
-            List<String> parts = new ArrayList<>();
-            if (understood != null) for (int i = 0; i < understood.length(); i++) parts.add(understood.optString(i));
-            text = parts.isEmpty() ? "Đã sắp xếp bằng AI" : "AI hiểu: " + android.text.TextUtils.join(", ", parts);
+            String understood = ai.optString("understood", "");
+            text = understood.isEmpty()
+                    ? "AI đã chọn " + ai.optInt("picked") + " người phù hợp"
+                    : "AI hiểu: " + understood;
         } else {
             text = ai.optString("reason", "Đang dùng thuật toán gốc");
         }

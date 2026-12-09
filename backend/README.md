@@ -523,28 +523,27 @@ Cùng tiêu chí khai báo (nữ, 18–35, 50 km) nhưng sau khi quẹt, feed m�
 Chạy **song song** với thuật toán ở trên — thuật toán gốc không đổi. Người dùng bật công tắc **"Gợi ý bằng AI"** trong màn Bộ lọc (có thể gõ thêm câu mô tả), app gọi:
 
 ```
-GET /api/home/search?...các filter cũ...&ai=true&aiQuery=nghiêm túc, không hút thuốc, thích leo núi
+GET /api/home/search?...các filter đã chọn...&ai=true&aiQuery=nghiêm túc, thích leo núi và đọc sách
 ```
 
 | Bước | Ai làm | Ghi chú |
 |---|---|---|
-| 1. Lọc ứng viên | SQL như cũ | Filter người dùng chọn vẫn là ranh giới cứng. AI **không** thêm / bớt người |
-| 2. `matchScore` | `matching.js` + `taste.js` như cũ | Trả về y nguyên trong response |
-| 3. `aiScore` (0–100) | `src/modules/home/ai` | Độ gần về nội dung hồ sơ (giới thiệu, nghề, sở thích, lối sống) + mức khớp tiêu chí đọc được từ câu mô tả |
-| 4. Xếp hạng | `(1 − β)·điểm gốc + β·aiScore` | β = `AI_WEIGHT` (0.3), có câu mô tả: `AI_WEIGHT_WITH_QUERY` (0.5) |
+| 1. Lọc ứng viên | SQL như cũ | Filter đã chọn vẫn là ranh giới cứng (giới tính, tuổi, khoảng cách, lối sống...) |
+| 2. `matchScore` | `matching.js` + `taste.js` như cũ | Lấy `AI_MAX_CANDIDATES` (40) người điểm cao nhất |
+| 3. Chọn & xếp hạng | **LLM (Gemini)** — `src/modules/home/ai` | Đọc tiêu chí đã chọn + câu mô tả + hồ sơ người xem + hồ sơ từng ứng viên, trả về danh sách cuối kèm `aiScore` (0–100) và lý do |
+| 4. Kiểm tra | server | Chỉ giữ người có trong danh sách gửi đi, không trùng, điểm 0–100, lý do ≤ 80 ký tự |
 
-- **"Đích" so sánh** = câu mô tả (nếu có) + trung bình hồ sơ những người đã like + hồ sơ của chính mình.
-- **Câu mô tả** được đọc thành tiêu chí *mềm* (`meta.ai.understood`, VD `["Không hút thuốc", "Thích: Đọc sách"]`) — chỉ dùng để chấm điểm, không loại ai. Kết quả của model luôn được lọc lại theo danh mục `options.js`, nên chèn lệnh vào câu mô tả không có tác dụng.
-- **Vector hồ sơ** lưu ở bảng `profile_embeddings`, chỉ tính lại khi hồ sơ đổi nội dung. Chỉ dùng thông tin công khai — không gửi cân nặng, ngày sinh, vị trí, ảnh, tin nhắn.
-- **Dự phòng:** AI lỗi / quá `AI_TIMEOUT_MS` / chưa cấu hình → trả đúng thứ tự thuật toán gốc, `meta.ai.used = false` kèm `reason`.
+- **Gửi cho AI:** tuổi, khoảng cách (trừ người tắt hiện khoảng cách), chiều cao, mục tiêu, lối sống, sở thích, nghề, trường, thành phố, giới thiệu, `matchScore`. Ứng viên được đánh số 1..N.
+- **Không gửi:** tên, ảnh, ngày sinh, toạ độ, cân nặng, tin nhắn, việc ai đã thích ai.
+- **Chống chèn lệnh:** phần giới thiệu / câu mô tả do người dùng viết được đánh dấu là dữ liệu; model bị khoá trả JSON đúng schema và server lọc lại kết quả.
+- **Cache:** cùng người xem + cùng tiêu chí + cùng ứng viên thì dùng lại kết quả trong `AI_CACHE_SECONDS` (10 phút).
+- **Dự phòng:** chưa có key / AI lỗi / quá `AI_TIMEOUT_MS` (10 s) / AI không chọn ai → trả kết quả thuật toán gốc, `meta.ai.used = false` kèm `reason`.
 
-Response khi bật AI có thêm: mỗi người `aiScore`, `baselineRank` (hạng theo thuật toán gốc), lý do kiểu `"AI: hợp với mô tả của bạn"`; `meta.ai = { used, provider, weight, understood, signals, embeddings, newInTop, tookMs }`.
+Response khi AI chạy: mỗi người có thêm `aiScore`, `baselineRank` (hạng theo thuật toán gốc), lý do `"AI: ..."` đứng đầu `reasons`; `meta.ai = { used, model, understood, criteria, considered, picked, newInTop, cached, tookMs }`.
 
-**Cấu hình (`.env`):** `AI_PROVIDER=gemini` + `GEMINI_API_KEY` (lấy miễn phí ở Google AI Studio). Không có key thì tự dùng `local` — vector từ khoá chạy ngay trên server, không gọi ra ngoài, đủ để demo / test.
+**Chỗ để key:** xem khung hướng dẫn ở đầu `src/config/ai.config.js` — điền `GEMINI_API_KEY=` trong `backend/.env` (lấy key ở Google AI Studio), rồi `pm2 restart dating-api`.
 
 ```bash
-npm run db:migrate                                   # tạo bảng profile_embeddings
-npm run ai:embed                                     # tính sẵn vector cho mọi hồ sơ (không bắt buộc)
 npm run ai:compare -- --user an@demo.local --query "thích nhiếp ảnh, không hút thuốc"   # so top 10 trước / sau AI
 ```
 

@@ -227,24 +227,22 @@ async function findCandidates(viewer, f, userTaste = null, aiOpts = null) {
   const byScore = !f.sort || f.sort === 'score';
   if (byScore) scored.sort((a, b) => b.rankScore - a.rankScore);
 
-  // Lớp AI (tuỳ chọn): chấm thêm trên CHÍNH danh sách này rồi xếp lại. Lỗi / tắt -> giữ thứ tự gốc.
+  // Gợi ý bằng AI (tuỳ chọn): LLM đọc tiêu chí đã chọn + hồ sơ ứng viên, tự chọn & xếp hạng danh sách cuối.
+  // Lỗi / chưa có key / quá thời gian -> giữ nguyên kết quả thuật toán gốc.
+  let top = scored.slice(0, f.limit);
   if (aiOpts) {
-    if (byScore) {
-      scored.forEach((s, i) => {
-        s.baselineRank = i + 1; // hạng theo thuật toán gốc - để so sánh trước / sau khi có AI
-      });
-      aiOpts.meta = await ai.rerank({ viewerId: viewer.id, scored, query: aiOpts.query });
-      if (aiOpts.meta.used) {
-        scored.sort((a, b) => b.finalRank - a.finalRank);
-        const n = Math.min(f.limit, scored.length);
-        // Bao nhiêu người trong top N là do AI đưa lên (không có trong top N của thuật toán gốc)
-        aiOpts.meta.newInTop = scored.slice(0, n).filter((s) => s.baselineRank > n).length;
-      }
-    } else {
-      aiOpts.meta = { enabled: true, used: false, reason: 'AI chỉ áp dụng khi sắp xếp theo độ phù hợp (sort=score)' };
+    const byBase = byScore ? scored : [...scored].sort((a, b) => b.rankScore - a.rankScore);
+    byBase.forEach((s, i) => {
+      s.baselineRank = i + 1; // hạng theo thuật toán gốc - để so sánh trước / sau khi bật AI
+    });
+    const result = await ai.rank({ viewer, f, pool: byBase, query: aiOpts.query });
+    aiOpts.meta = result.meta;
+    if (result.ordered) {
+      top = result.ordered;
+      // Bao nhiêu người AI chọn mà thuật toán gốc không xếp vào top N
+      aiOpts.meta.newInTop = top.filter((s) => s.baselineRank > f.limit).length;
     }
   }
-  const top = scored.slice(0, f.limit);
 
   const extras = await usersService.loadExtras(top.map((s) => Number(s.row.id)));
   const ctx = { myInterests: new Set(myInterests), taste: userTaste, me };
@@ -258,7 +256,7 @@ async function findCandidates(viewer, f, userTaste = null, aiOpts = null) {
       commonInterestCount: c.commonInterests,
       reasons: aiUsed && aiReason ? [aiReason, ...reasons].slice(0, 3) : reasons,
     };
-    if (aiUsed) Object.assign(item, { aiScore, baselineRank });
+    if (aiUsed) Object.assign(item, { aiScore, baselineRank }); // aiScore: điểm phù hợp do AI chấm
     return item;
   });
 }

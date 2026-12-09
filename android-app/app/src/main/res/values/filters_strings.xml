@@ -59,7 +59,7 @@
     <!-- Gợi ý bằng AI -->
     <string name="filters_ai_badge">AI</string>
     <string name="filters_ai_title">Gợi ý bằng AI</string>
-    <string name="filters_ai_subtitle">Xếp hạng thêm theo nội dung hồ sơ và gu của bạn</string>
+    <string name="filters_ai_subtitle">AI đọc các tiêu chí bạn chọn và tự chọn ra người hợp nhất</string>
     <string name="filters_ai_hint">Mô tả người bạn muốn tìm (không bắt buộc), VD: nghiêm túc, không hút thuốc, thích leo núi và đọc sách</string>
-    <string name="filters_ai_note">AI chỉ sắp xếp lại kết quả trong bộ lọc bên dưới, không thêm hay bớt người nào.</string>
+    <string name="filters_ai_note">AI chỉ chọn trong những người thoả bộ lọc bên dưới. Có thể mất vài giây.</string>
 </resources>

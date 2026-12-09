@@ -116,7 +116,7 @@ Phía Android nên có class chung `BaseResponse<T>` với `success`, `message`,
 | **User Profile** | | | |
 | GET | `/api/users/me` | ✔ | Hồ sơ đầy đủ của mình (kèm preferences, photos, interests) |
 | PUT | `/api/users/me/profile` | ✔ | Gửi field nào sửa field đó: `displayName, birthday, gender, showGender, bio, jobTitle, school, city, latitude, longitude, heightCm, weightKg, relationshipGoal, zodiac, smoking, drinking, exercise, education` |
-| PUT | `/api/users/me/preferences` | ✔ | `{interestedIn: male\|female\|other\|everyone, minAge, maxAge, maxDistanceKm}` |
+| PUT | `/api/users/me/preferences` | ✔ | `{interestedIn: male\|female\|other\|everyone, minAge, maxAge, maxDistanceKm, minHeight, maxHeight}` — khoảng chiều cao chỉ cộng điểm gợi ý, gửi `null` để bỏ |
 | GET | `/api/users/interests` | ✔ | Danh sách sở thích để chọn |
 | PUT | `/api/users/me/interests` | ✔ | `{interestNames: ["Du lịch", ...]}` hoặc `{interestIds: [1,2,3]}` (tối đa 20) |
 | POST | `/api/users/me/onboarding/complete` | ✔ | Hoàn tất hồ sơ (cần tên, ngày sinh, giới tính, ≥ 2 ảnh, ≥ 3 sở thích) |
@@ -126,7 +126,7 @@ Phía Android nên có class chung `BaseResponse<T>` với `success`, `message`,
 | **Home** | | | |
 | GET | `/api/home/feed?limit=20` | ✔ | **(1) Kết quả mặc định** (chưa filter): dựa trên thông tin đăng ký + tiêu chí đã lưu, sắp theo `matchScore`, **cá nhân hoá theo gu**, tự nới filter khi ít người |
 | GET | `/api/home/search?...` | ✔ | **(2) Kết quả khi thêm filter** (xem bảng filter bên dưới), cá nhân hoá thứ tự, không tự nới |
-| GET | `/api/home/taste` | ✔ | Gu đã học từ lịch sử quẹt (tuổi / khoảng cách / sở thích hay like, trọng số riêng) |
+| GET | `/api/home/taste` | ✔ | Gu đã học từ lịch sử quẹt (tuổi / khoảng cách / chiều cao / sở thích / mục tiêu hay like, trọng số riêng) |
 | POST | `/api/home/swipe` | ✔ | `{targetId, action: like\|pass\|superlike}` → `{matched, matchId?, user?}` |
 | GET | `/api/home/likes?limit=50` | ✔ | **Tab Lượt thích**: người đã thích mình mà mình chưa quẹt (`likedAt`, `superlike`, `group: today\|yesterday\|earlier`). Thích lại / bỏ qua bằng `/home/swipe` |
 | GET | `/api/home/matches?sort=activity\|recent&newOnly=&limit=` | ✔ | Người đã tương hợp + tin nhắn cuối, `unreadCount`, `intimacy` (`sort=recent` = "Tương hợp gần đây") |
@@ -402,11 +402,18 @@ Sau đó feed chạy 2 bước:
 
 | Yếu tố | Điểm tối đa | Cách tính |
 |---|---|---|
-| Sở thích chung | 35 | Tỉ lệ sở thích của mình mà người kia cũng có |
-| Khoảng cách | 25 | Càng gần càng cao, về 0 ở rìa bán kính; chưa có vị trí = 10 |
-| Mức độ hoạt động | 20 | Online ≤ 1 ngày: 20 · ≤ 7 ngày: 12 · ≤ 30 ngày: 5 |
+| Sở thích chung | 25 | Tỉ lệ sở thích của mình mà người kia cũng có |
+| Khoảng cách | 20 | Càng gần càng cao, về 0 ở rìa bán kính; chưa có vị trí = 8 |
+| Mức độ hoạt động | 15 | Online ≤ 1 ngày: 15 · ≤ 7 ngày: 9 · ≤ 30 ngày: 3,75 |
+| Mục tiêu hẹn hò | 12 | Cùng mục tiêu: 12 · cùng nhóm (VD nghiêm túc / lâu dài / kết hôn): ~10 · lệch hẳn (nghiêm túc ↔ không ràng buộc): ~1 |
 | Tuổi gần nhau | 10 | Chênh 0 tuổi: 10 → chênh ≥ 10 tuổi: 0 |
-| Hồ sơ đầy đủ | 10 | Có ảnh 4 · có bio 3 · có sở thích 3 |
+| Lối sống | 8 | Hút thuốc, rượu bia, tập luyện, học vấn: càng giống càng cao (học vấn chênh 1 bậc vẫn coi là hợp) |
+| Chiều cao | 5 | Trong khoảng chiều cao mong muốn (`minHeight`, `maxHeight` trong tiêu chí): 5, lệch 10 cm: 0 |
+| Hồ sơ đầy đủ | 5 | Có ảnh 2 · có bio 1,5 · có sở thích 1,5 |
+
+Một bên chưa khai mục tiêu / lối sống thì yếu tố đó lấy mức trung lập (một nửa số điểm). Chưa đặt khoảng chiều cao
+mong muốn thì chiều cao **không** ảnh hưởng thứ tự; khi đó phần học gu (bên dưới) vẫn học được chiều cao mình hay thích.
+Khoảng chiều cao mong muốn chỉ **cộng điểm**, không loại ai; muốn loại hẳn thì dùng bộ lọc `minHeight` / `maxHeight` của `/home/search`.
 
 Người **đã like mình** được ưu tiên ẩn +8 khi sắp xếp (không cộng vào `matchScore` trả về, để không lộ ai đã like).
 
@@ -456,15 +463,17 @@ Thuật toán mặc định chấm điểm giống nhau cho mọi người. Ph�
 |---|---|---|
 | Tuổi hay like | Trung bình ± độ lệch chuẩn tuổi của người đã like | Ứng viên càng gần tuổi trung bình càng được điểm cao (phân phối chuẩn) |
 | Khoảng cách hay like | Khoảng cách trung bình của người đã like | Trong khoảng đó = điểm tối đa, xa hơn giảm dần |
+| Chiều cao hay like | Trung bình ± độ lệch chuẩn chiều cao của người đã like | Càng gần chiều cao trung bình càng được điểm cao (phân phối chuẩn) |
 | Độ ưa thích từng sở thích (−1..1) | Tỉ lệ like khi người kia có sở thích X so với tỉ lệ like chung (có làm mượt, giảm độ tin khi còn ít like) | Ứng viên có sở thích mình hay like được cộng điểm, kể cả sở thích **mình không chọn** trong hồ sơ |
+| Độ ưa thích từng mục tiêu hẹn hò (−1..1) | Cách tính giống sở thích | Ứng viên có mục tiêu mình hay like được cộng điểm |
 
-→ **Điểm gu** (0–100) = trộn 3 phần trên. Tỉ trọng 3 phần cũng học riêng: phần nào phân biệt người mình like / pass rõ nhất thì chiếm nhiều nhất.
+→ **Điểm gu** (0–100) = trộn 5 phần trên. Tỉ trọng 5 phần cũng học riêng: phần nào phân biệt người mình like / pass rõ nhất thì chiếm nhiều nhất.
 
 ### Mức 2 — Trọng số riêng cho từng người
 
-Với mỗi yếu tố *sở thích chung, khoảng cách, tuổi*: so độ phù hợp trung bình của người đã like với người đã pass (chênh lệch `d` từ −1 đến 1).
+Với mỗi yếu tố *sở thích chung, khoảng cách, tuổi, mục tiêu hẹn hò, lối sống, chiều cao*: so độ phù hợp trung bình của người đã like với người đã pass (chênh lệch `d` từ −1 đến 1).
 Trọng số mới = trọng số mặc định × `(1 + 3d)` (giới hạn 0.3–2.5 lần), rồi chuẩn hoá để tổng vẫn = 100.
-Ví dụ: người like người ở xa cũng nhiều như người ở gần → `d ≈ 0` → không tăng khoảng cách; người chỉ like người gần → khoảng cách tăng từ 25 lên ~40.
+Ví dụ: người like người ở xa cũng nhiều như người ở gần → `d ≈ 0` → không tăng khoảng cách; người chỉ like người cùng mục tiêu → mục tiêu hẹn hò tăng từ 12 lên ~24.
 
 ### Kết hợp & cold start
 

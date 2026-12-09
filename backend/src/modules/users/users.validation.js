@@ -49,6 +49,9 @@ const updatePreferences = z.object({
   minAge: v.intRange(LIMITS.age.min, LIMITS.age.max, 'Tuổi').optional(),
   maxAge: v.intRange(LIMITS.age.min, LIMITS.age.max, 'Tuổi').optional(),
   maxDistanceKm: v.intRange(1, 500, 'Khoảng cách').optional(),
+  // Khoảng chiều cao mong muốn (cm): chỉ dùng để CHẤM ĐIỂM gợi ý, không loại ai. Gửi null để bỏ.
+  minHeight: v.intRange(LIMITS.heightCm.min, LIMITS.heightCm.max, 'Chiều cao').nullable().optional(),
+  maxHeight: v.intRange(LIMITS.heightCm.min, LIMITS.heightCm.max, 'Chiều cao').nullable().optional(),
 });
 
 /** Gửi interestIds (số) hoặc interestNames (tên như trên app), hoặc cả hai. Mảng rỗng = xoá hết. */

@@ -48,39 +48,21 @@ public final class IncomingCalls {
         boolean video = "video".equals(call.optString("type"));
         String name = ChatUi.text(partner, "displayName");
         String caller = name.isEmpty() ? "Người tương hợp" : name;
-        dismiss();
-        dialog = new AlertDialog.Builder(owner)
-                .setTitle(video ? "Cuộc gọi video đến" : "Cuộc gọi thoại đến")
-                .setMessage(caller + " đang gọi cho bạn")
-                .setCancelable(false)
-                .setPositiveButton("Nghe", (d, which) ->
-                        api.request(owner, "POST", "calls/" + callId + "/accept", null, new ApiClient.Callback() {
-                            @Override public void onSuccess(JSONObject response) {
-                                JSONObject data = response.optJSONObject("data");
-                                JSONArray servers = data == null ? null : data.optJSONArray("iceServers");
-                                if (servers == null) servers = iceServers;
-                                Intent intent = new Intent(owner, ChatCallActivity.class);
-                                intent.putExtra(ChatCallActivity.EXTRA_NAME, caller);
-                                intent.putExtra(ChatCallActivity.EXTRA_IS_VIDEO_CALL, video);
-                                intent.putExtra(ChatCallActivity.EXTRA_MATCH_ID, call.optLong("matchId"));
-                                intent.putExtra(ChatCallActivity.EXTRA_CALL_ID, callId);
-                                intent.putExtra(ChatCallActivity.EXTRA_INCOMING, true);
-                                intent.putExtra(ChatCallActivity.EXTRA_ICE_SERVERS, servers == null ? "[]" : servers.toString());
-                                intent.putExtra(ChatCallActivity.EXTRA_PHOTO_URL, ChatUi.text(partner, "avatarUrl"));
-                                owner.startActivity(intent);
-                            }
-                            @Override public void onError(String message) {
-                                Toast.makeText(owner, message, Toast.LENGTH_LONG).show();
-                            }
-                        }))
-                .setNegativeButton("Từ chối", (d, which) ->
-                        api.request(owner, "POST", "calls/" + callId + "/reject", null, silent()))
-                .show();
+
+        Intent intent = new Intent(owner, com.datezone.app.IncomingCallActivity.class);
+        intent.putExtra(com.datezone.app.IncomingCallActivity.EXTRA_NAME, caller);
+        intent.putExtra(com.datezone.app.IncomingCallActivity.EXTRA_CALL_ID, callId);
+        intent.putExtra(com.datezone.app.IncomingCallActivity.EXTRA_MATCH_ID, call.optLong("matchId"));
+        intent.putExtra(com.datezone.app.IncomingCallActivity.EXTRA_IS_VIDEO, video);
+        intent.putExtra(com.datezone.app.IncomingCallActivity.EXTRA_PHOTO_URL, ChatUi.text(partner, "avatarUrl"));
+        intent.putExtra(com.datezone.app.IncomingCallActivity.EXTRA_ICE_SERVERS, iceServers == null ? "[]" : iceServers.toString());
+        owner.startActivity(intent);
     }
 
-    /** Người gọi đã cúp / hết chuông trước khi mình trả lời -> đóng hộp thoại. */
+    /** Người gọi đã cúp / hết chuông trước khi mình trả lời -> đóng màn hình cuộc gọi đến. */
     public static void onCallOver(long callId) {
         if (callId == promptedCallId) dismiss();
+        com.datezone.app.IncomingCallActivity.finishIfActive(callId);
     }
 
     private static void dismiss() {

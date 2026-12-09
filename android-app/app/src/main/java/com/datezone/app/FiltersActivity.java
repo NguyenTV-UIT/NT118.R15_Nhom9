@@ -634,6 +634,11 @@ public class FiltersActivity extends AppCompatActivity {
     }
 
     private void setupActionButtons() {
+        View btnAiFilter = findViewById(R.id.btnAiFilterGenerate);
+        if (btnAiFilter != null) {
+            AiFilterManager.attach(this, btnAiFilter);
+        }
+
         findViewById(R.id.btnFiltersClose).setOnClickListener(v -> {
             Toast.makeText(this, "Đã hủy chỉnh sửa bộ lọc", Toast.LENGTH_SHORT).show();
             setResult(RESULT_CANCELED);

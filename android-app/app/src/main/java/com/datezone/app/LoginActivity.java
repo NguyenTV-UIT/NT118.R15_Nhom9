@@ -54,6 +54,14 @@ public class LoginActivity extends AppCompatActivity {
         edtEmail = findViewById(R.id.edtEmail);
         edtPassword = findViewById(R.id.edtPassword);
 
+        Intent launchIntent = getIntent();
+        if (launchIntent != null && launchIntent.hasExtra("EXTRA_LOGOUT_REASON")) {
+            String reason = launchIntent.getStringExtra("EXTRA_LOGOUT_REASON");
+            if (reason != null && !reason.trim().isEmpty()) {
+                android.widget.Toast.makeText(this, reason, android.widget.Toast.LENGTH_LONG).show();
+            }
+        }
+
         findViewById(R.id.btnLogin).setOnClickListener(view -> checkLoginInput());
 
         findViewById(R.id.tvRegister).setOnClickListener(view -> {

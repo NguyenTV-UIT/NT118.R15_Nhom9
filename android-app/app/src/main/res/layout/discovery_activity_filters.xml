@@ -24,10 +24,43 @@
             app:tint="@color/text_primary" />
         <TextView
             style="@style/AuthCardTitle"
-            android:layout_width="0dp"
-            android:layout_weight="1"
+            android:layout_width="wrap_content"
             android:text="@string/filters_title"
             android:textSize="20sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAiFilterGenerate"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:minHeight="44dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:text="Lọc bằng AI"
+            android:textColor="#5B3FD6"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:singleLine="true"
+            android:ellipsize="end"
+            app:backgroundTint="#EFEBFF"
+            app:cornerRadius="22dp"
+            app:elevation="0dp"
+            app:icon="@drawable/ic_ai_star"
+            app:iconGravity="textStart"
+            app:iconPadding="4dp"
+            app:iconSize="16dp"
+            app:iconTint="#5B3FD6"
+            app:strokeWidth="0dp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
         <TextView
             android:id="@+id/btnFiltersContinue"
             android:layout_width="wrap_content"

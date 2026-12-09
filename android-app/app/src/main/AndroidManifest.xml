@@ -159,6 +159,10 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".IncomingCallActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ChatIntimacyActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

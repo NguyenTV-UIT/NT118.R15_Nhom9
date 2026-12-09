@@ -770,12 +770,6 @@ public class ChatDetailActivity extends AppCompatActivity {
 
         // Nút Gửi tin nhắn
         findViewById(R.id.btnSendMessage).setOnClickListener(v -> sendTextMessage());
-
-        // Trợ lý AI · Gợi ý trả lời
-        View btnAiSuggest = findViewById(R.id.btnAiAssistantSuggest);
-        if (btnAiSuggest != null) {
-            AiAssistantManager.attach(this, btnAiSuggest, edtChatMessage, targetName);
-        }
     }
 
     private void setupSampleMessages() {

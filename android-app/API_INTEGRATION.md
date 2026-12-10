@@ -169,3 +169,21 @@ Backend v3 trên EC2 đã được kiểm tra đăng ký, đăng nhập và lấ
 Người dùng đã xác nhận nhận được OTP email sau khi cấu hình SMTP. Các thay đổi
 editor được kiểm thử bằng server giả lập; không sửa hồ sơ tài khoản thật trong
 bài kiểm tra tự động. Backend local chưa có `.env` và `node_modules`.
+
+## Bổ sung: AI lọc thật, danh sách chặn
+
+| Màn hình | API | Ghi chú |
+|---|---|---|
+| Bộ lọc – nút "Lọc bằng AI" (`AiFilterManager`) | `GET /home/search?...&ai=true[&aiQuery=]` | Bỏ giả lập (đặt cứng tuổi/chiều cao/cân nặng). Nút bật "Gợi ý bằng AI" cho các tiêu chí đang chọn rồi áp dụng; backend (Gemini) chọn và xếp hạng, Home hiện `meta.ai`. Chưa có key thì backend trả kết quả thuật toán gốc |
+| Cài đặt › Danh sách chặn (`SettingsActivity`) | `GET /users/me/blocks`, `DELETE /users/:id/block` | Liệt kê người đã chặn, chọn để bỏ chặn (có hỏi xác nhận) |
+
+Đã xoá file test mẫu của Android Studio (`ExampleUnitTest`, `ExampleInstrumentedTest`); `ApiContractTest` giữ nguyên.
+
+## Xoay vòng hồ sơ khi quẹt hết
+
+- Backend: `/home/feed` và `/home/search` không còn trả danh sách rỗng chỉ vì đã quẹt hết. Khi không còn ai chưa quẹt
+  (feed: kể cả sau khi tự nới tiêu chí), máy chủ trả lại những người **đã quẹt** nhưng vẫn khớp tiêu chí / bộ lọc,
+  chưa tương hợp và không bị chặn, quẹt lâu nhất lên trước. Response có `meta.recycled = true`, mỗi item có `recycled = true`.
+  Quẹt lại một người sẽ cập nhật thời điểm quẹt, nên người đó xuống cuối vòng sau.
+- App (`HomeActivity`): quẹt xong thẻ cuối là tự tải lượt mới, hiện thông báo khi đang xem lại từ đầu.
+  Màn "Chưa có ai phù hợp" chỉ còn xuất hiện khi không có ai khớp tiêu chí.

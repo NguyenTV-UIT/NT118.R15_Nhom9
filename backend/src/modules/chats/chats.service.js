@@ -14,10 +14,10 @@ const path = require('path');
 const env = require('../../config/env');
 const db = require('../../config/db');
 const ApiError = require('../../utils/ApiError');
+const mediaUrl = require('../../utils/mediaUrl');
 const hub = require('../../realtime/hub');
 const push = require('../../services/push');
 const usersService = require('../users/users.service');
-const mediaUrl = require('../../utils/mediaUrl');
 const { UPLOAD_DIR } = require('../../middlewares/upload');
 
 const CHAT_DIR = path.join(UPLOAD_DIR, 'chat');

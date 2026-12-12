@@ -22,8 +22,11 @@ function required(name) {
   return value;
 }
 
+const NODE_ENV = process.env.NODE_ENV || 'development';
+const PRODUCTION = NODE_ENV === 'production';
+
 const env = {
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv: NODE_ENV,
   port: Number(process.env.PORT || 3000),
   publicBaseUrl: (process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, ''),
 
@@ -59,8 +62,10 @@ const env = {
   otp: {
     // console = in mã OTP ra log server (chưa có nhà mạng SMS). Xem src/services/sms.js
     provider: process.env.SMS_PROVIDER || 'console',
-    // true = trả mã OTP trong response (field devOtp) để test / demo. TẮT khi có SMS thật.
-    devMode: bool(process.env.OTP_DEV_MODE, true),
+    // true = trả mã OTP trong response (field devOtp) để test / demo.
+    // NGUY HIỂM trên server thật: ai biết email người khác là lấy được mã quên mật khẩu.
+    // Mặc định: chỉ bật khi chạy dev (NODE_ENV khác production).
+    devMode: bool(process.env.OTP_DEV_MODE, !PRODUCTION),
     ttlSeconds: Number(process.env.OTP_TTL_SECONDS || 300),
     resendSeconds: Number(process.env.OTP_RESEND_SECONDS || 30), // khớp đồng hồ đếm ngược trên app
     maxAttempts: 5,
@@ -90,9 +95,18 @@ const env = {
   // Số ảnh tối thiểu để hoàn tất hồ sơ (app yêu cầu 2)
   onboardingMinPhotos: Number(process.env.ONBOARDING_MIN_PHOTOS ?? 2),
 
+  // Swagger UI /api/docs: mặc định chỉ bật khi chạy dev. Server thật muốn mở thì đặt DOCS_ENABLED=true
+  docsEnabled: bool(process.env.DOCS_ENABLED, !PRODUCTION),
+  // Link ảnh chat có chữ ký, hết hạn sau khoảng này (ngày). Lấy lại tin nhắn là có link mới.
+  chatMediaUrlDays: Number(process.env.CHAT_MEDIA_URL_DAYS || 7),
+
   // Gợi ý bằng AI: cấu hình riêng ở src/config/ai.config.js
 };
 
-env.isProduction = env.nodeEnv === 'production';
+env.isProduction = PRODUCTION;
+
+if (PRODUCTION && env.otp.devMode) {
+  console.warn('[CẢNH BÁO] OTP_DEV_MODE=true trên production: API trả mã OTP trong response (devOtp). Tắt ngay sau khi demo!');
+}
 
 module.exports = env;

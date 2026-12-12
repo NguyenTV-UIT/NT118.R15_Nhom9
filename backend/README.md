@@ -176,7 +176,7 @@ Test trực tiếp từng API bằng Swagger UI: mở `http://<host>/api/docs` (
 
 Server có sẵn Swagger UI, không cần cài thêm gì:
 
-- Trên VPS: `http://<IP-VPS>/api/docs`
+- Trên VPS: `http://<IP-VPS>/api/docs` (production tắt sẵn; cần thì đặt `DOCS_ENABLED=true` trong `.env` rồi `pm2 restart dating-api --update-env`, test xong tắt lại)
 - Ở máy local: `http://localhost:3000/api/docs`
 - File đặc tả OpenAPI: `/api/docs/openapi.json` (import được vào Postman nếu cần)
 
@@ -209,7 +209,7 @@ App đăng ký / đăng nhập bằng **email + mật khẩu**, sau đó đi qua
 - Đăng ký **chỉ nhận email + mật khẩu**; field khác gửi kèm sẽ bị bỏ qua. Hồ sơ được tạo trống ngay khi đăng ký, các thông tin (tên, ngày sinh, giới tính...) điền ở các màn onboarding bên dưới.
 - Email không phân biệt hoa thường (`Lan@Gmail.com` = `lan@gmail.com`).
 - OTP: 6 số, hết hạn sau 5 phút, gửi lại sau 30 giây, sai 5 lần phải gửi mã mới, tối đa 5 mã / email / giờ.
-- **Gửi email**: mặc định `MAIL_PROVIDER=console` → email in ra log server (`pm2 logs dating-api`), mã OTP trả trong field `devOtp` (khi `OTP_DEV_MODE=true`) để test. Gửi thật bằng Gmail: xem `src/services/mail.js` (cần App Password), rồi tắt `OTP_DEV_MODE`.
+- **Gửi email**: mặc định `MAIL_PROVIDER=console` → email in ra log server (`pm2 logs dating-api`), mã OTP trả trong field `devOtp` (khi `OTP_DEV_MODE=true`, mặc định chỉ bật khi chạy dev) để test. Gửi thật bằng Gmail: xem `src/services/mail.js` (cần App Password). **Không bật `OTP_DEV_MODE` trên server thật**: ai biết email người khác là lấy được mã quên mật khẩu.
 
 Mã lỗi (field `code` trong response lỗi) để app hiện thông báo phù hợp:
 

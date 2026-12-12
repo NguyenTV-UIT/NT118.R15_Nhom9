@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const env = require('../../config/env');
 const db = require('../../config/db');
 const ApiError = require('../../utils/ApiError');
+const loginGuard = require('../../utils/loginGuard');
 const usersService = require('../users/users.service');
 const otpService = require('../../services/otp.service');
 const sessions = require('../sessions/sessions.service');
@@ -175,9 +176,14 @@ async function registerByPhone({ phone, otp, password, displayName }, device) {
  * LOGIN_OTP_REQUIRED=false: trả luôn token.
  */
 async function loginByPhone({ phone, password }, device) {
+  loginGuard.assertNotLocked(phone);
   const user = await findByPhone(phone);
   const valid = user && (await bcrypt.compare(password, user.password_hash));
-  if (!valid) throw ApiError.unauthorized('Số điện thoại hoặc mật khẩu không đúng');
+  if (!valid) {
+    loginGuard.recordFailure(phone);
+    throw ApiError.unauthorized('Số điện thoại hoặc mật khẩu không đúng');
+  }
+  loginGuard.recordSuccess(phone);
   if (user.status !== 'active') throw ApiError.forbidden('Tài khoản đã bị khoá');
 
   if (env.loginOtpRequired) {
@@ -216,7 +222,7 @@ async function resetPassword({ resetToken, newPassword }) {
   } catch {
     throw ApiError.badRequest('Phiên đặt lại mật khẩu không hợp lệ hoặc đã hết hạn, vui lòng thực hiện lại');
   }
-  const [user] = await db.query('SELECT id, password_hash FROM users WHERE id = ?', [payload.sub]);
+  const [user] = await db.query('SELECT id, email, phone, password_hash FROM users WHERE id = ?', [payload.sub]);
   // Mật khẩu đã đổi sau khi cấp token -> token đã được dùng
   if (!user || passwordFingerprint(user.password_hash) !== payload.pwf) {
     throw ApiError.badRequest('Phiên đặt lại mật khẩu đã được sử dụng, vui lòng thực hiện lại');
@@ -226,6 +232,9 @@ async function resetPassword({ resetToken, newPassword }) {
     user.id,
   ]);
   await sessions.revokeAll(user.id, null, 'password_reset');
+  // Đã đặt mật khẩu mới -> gỡ khoá đăng nhập do nhập sai trước đó
+  if (user.email) loginGuard.recordSuccess(user.email);
+  if (user.phone) loginGuard.recordSuccess(user.phone);
 }
 
 async function findByEmail(email) {
@@ -239,9 +248,14 @@ async function findByEmail(email) {
  * rồi gọi POST /auth/login/verify-otp.
  */
 async function login({ email, password }, device) {
+  loginGuard.assertNotLocked(email);
   const user = await findByEmail(email);
   const valid = user && (await bcrypt.compare(password, user.password_hash));
-  if (!valid) throw ApiError.unauthorized('Email hoặc mật khẩu không đúng');
+  if (!valid) {
+    loginGuard.recordFailure(email);
+    throw ApiError.unauthorized('Email hoặc mật khẩu không đúng');
+  }
+  loginGuard.recordSuccess(email);
   if (user.status !== 'active') throw ApiError.forbidden('Tài khoản đã bị khoá');
 
   if (env.emailLoginOtpRequired) {

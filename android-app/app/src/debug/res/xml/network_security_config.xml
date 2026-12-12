@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bản debug: cho phép HTTP tới mọi địa chỉ (máy ảo 10.0.2.2, server chạy trên laptop trong mạng LAN...). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

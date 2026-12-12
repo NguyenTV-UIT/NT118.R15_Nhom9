@@ -38,3 +38,7 @@ google-services.json
 node_modules/
 .env
 backend/uploads/
+
+# Khoá Firebase / service account (không bao giờ commit)
+*firebase-adminsdk*.json
+service-account*.json

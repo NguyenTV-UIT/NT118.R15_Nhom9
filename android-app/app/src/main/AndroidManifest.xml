@@ -207,6 +207,15 @@
             android:name=".ChatCallActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Nhận thông báo đẩy từ Firebase khi app ở nền / đã tắt (xem PushService.java, deploy/FCM.md) -->
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

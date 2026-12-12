@@ -27,6 +27,7 @@ public final class AuthFlow {
         session.clear();
         session.saveTokens(data.getJSONObject("tokens"));
         session.saveUser(user);
+        Push.syncToken(owner); // đăng ký máy này để nhận thông báo khi app đang tắt
         Intent next = new Intent(owner, destination(user));
         next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         owner.startActivity(next);

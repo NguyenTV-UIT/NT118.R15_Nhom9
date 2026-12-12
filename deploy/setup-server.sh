@@ -109,6 +109,16 @@ JWT_ACCESS_EXPIRES_IN=15m
 REFRESH_TOKEN_DAYS=30
 
 CORS_ORIGINS=*
+
+# Bảo mật: KHÔNG trả mã OTP trong response (devOtp) trên server thật
+OTP_DEV_MODE=false
+# Swagger /api/docs: tắt trên server thật (đặt true khi cần test API)
+DOCS_ENABLED=false
+
+# Email OTP (quên mật khẩu, đăng ký): smtp = gửi thật. Điền SMTP_USER / SMTP_PASS (Gmail App Password) rồi pm2 restart
+MAIL_PROVIDER=smtp
+SMTP_USER=
+SMTP_PASS=
 EOF
   chown "$APP_USER":"$APP_USER" "$ENV_FILE"
   chmod 600 "$ENV_FILE"

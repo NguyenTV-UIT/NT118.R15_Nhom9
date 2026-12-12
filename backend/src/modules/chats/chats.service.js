@@ -14,6 +14,7 @@ const path = require('path');
 const env = require('../../config/env');
 const db = require('../../config/db');
 const ApiError = require('../../utils/ApiError');
+const mediaUrl = require('../../utils/mediaUrl');
 const hub = require('../../realtime/hub');
 const push = require('../../services/push');
 const usersService = require('../users/users.service');
@@ -103,6 +104,12 @@ function previewOf(type, content) {
  *   type = image : content = imageUrl = URL ảnh đầy đủ
  *   type = call  : call = { callId, type: voice|video, status: ended|missed|cancelled|rejected, durationSeconds }
  */
+/** Ảnh chat: link có chữ ký (ảnh cũ / link ngoài thì giữ nguyên). */
+function chatImageUrl(content) {
+  const signed = typeof content === 'string' && content.startsWith('/uploads/chat/') ? mediaUrl.sign(content) : content;
+  return usersService.toPhotoUrl(signed);
+}
+
 function toMessage(row, viewerId) {
   const type = row.type;
   const msg = {
@@ -111,7 +118,7 @@ function toMessage(row, viewerId) {
     senderId: Number(row.sender_id),
     fromMe: Number(row.sender_id) === Number(viewerId),
     type,
-    content: type === 'image' ? usersService.toPhotoUrl(row.content) : type === 'call' ? null : row.content,
+    content: type === 'image' ? chatImageUrl(row.content) : type === 'call' ? null : row.content,
     preview: previewOf(type, row.content),
     clientId: row.client_id ?? null,
     isRead: Boolean(row.read_at),
@@ -163,7 +170,7 @@ async function listConversations(userId) {
       ? {
           id: Number(r.lm_id),
           type: r.lm_type,
-          content: r.lm_type === 'image' ? usersService.toPhotoUrl(r.lm_content) : r.lm_type === 'call' ? null : r.lm_content,
+          content: r.lm_type === 'image' ? chatImageUrl(r.lm_content) : r.lm_type === 'call' ? null : r.lm_content,
           preview: previewOf(r.lm_type, r.lm_content),
           fromMe: Number(r.lm_sender_id) === Number(userId),
           isRead: Boolean(r.lm_read_at),

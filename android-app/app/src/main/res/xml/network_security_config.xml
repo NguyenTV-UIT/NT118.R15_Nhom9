@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Server đồ án chưa có domain / HTTPS nên app gọi API, tải ảnh bằng HTTP thường.
+  Android (targetSdk 28+) chặn HTTP mặc định -> chỉ mở cho đúng IP server, mọi nơi khác vẫn bắt buộc HTTPS.
+  Đổi IP server (hoặc gradle property datezone.apiBaseUrl) thì sửa domain bên dưới.
+  Khi lên HTTPS: xoá domain-config này đi.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">13.228.203.107</domain>
+    </domain-config>
+</network-security-config>

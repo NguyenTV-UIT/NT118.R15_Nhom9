@@ -48,7 +48,7 @@ Làm theo [`deploy/README.md`](deploy/README.md): `sudo bash deploy/setup-server
 ## Hạn chế đã biết
 
 - **Chưa có HTTPS** (chưa có domain): dữ liệu giữa app và server đi bằng HTTP thường. Khi có domain thì cài chứng chỉ (Let's Encrypt) cho Nginx, đổi `datezone.apiBaseUrl` sang `https://` và bỏ phần cho phép HTTP trong `network_security_config.xml`.
-- **Thông báo đẩy khi app đang tắt** chưa có: server mới ghi log (`PUSH_PROVIDER=console`); cần dự án Firebase (FCM).
+- **Thông báo đẩy khi app đang tắt** dùng Firebase Cloud Messaging: cần tự tạo dự án Firebase và đặt 2 file khoá (không có trong repo) - xem [`deploy/FCM.md`](deploy/FCM.md). Thiếu thì app vẫn chạy, chỉ không có thông báo ngoài app.
 - **Web Admin** nằm ngoài repo này; backend chưa có nhóm API dành riêng cho admin.
 - **Deploy rollback chỉ quay lại code**, không tự hoàn tác migration: migration chỉ nên thêm bảng / cột, không xoá hay đổi tên thứ code cũ còn dùng. Cần quay database thì dùng bản sao lưu trong `~/db-backups`.
 - Gọi thoại / video giữa hai mạng khác nhau cần TURN server (coturn) trên VPS, khai báo qua `ICE_SERVERS` trong `backend/.env`.

@@ -89,6 +89,8 @@ const env = {
   iceServers: json(process.env.ICE_SERVERS, [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }]),
   // push: console = chỉ ghi log (chưa cấu hình Firebase). Xem src/services/push.js
   pushProvider: process.env.PUSH_PROVIDER || 'console',
+  // PUSH_PROVIDER=fcm: đường dẫn tới file khoá service account của Firebase (KHÔNG commit file này)
+  firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT || '',
 
   // Đăng nhập bằng SĐT có cần bước OTP thứ 2 không (app hiện tại: có)
   loginOtpRequired: bool(process.env.LOGIN_OTP_REQUIRED, true),

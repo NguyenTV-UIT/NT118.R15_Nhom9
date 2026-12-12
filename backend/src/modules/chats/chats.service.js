@@ -393,7 +393,7 @@ async function notifyOffline(senderId, receiverId, matchId, message) {
     type: 'new_message',
     title: sender?.display_name || 'Tin nhắn mới',
     body: message.preview,
-    data: { matchId, messageId: message.id, senderId: Number(senderId) },
+    data: { matchId, messageId: message.id, senderId: Number(senderId), senderName: sender?.display_name || '' },
   });
 }
 

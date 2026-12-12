@@ -3,19 +3,29 @@
  * (đang mở app thì đã nhận qua WebSocket).
  *
  *  PUSH_PROVIDER=console (mặc định): chỉ ghi log "[push] ..." - chưa gửi thật.
- *  Gửi thật bằng Firebase Cloud Messaging: thêm nhánh 'fcm' trong deliver() dùng thư viện firebase-admin
- *  (cần file service-account của project Firebase), app gọi POST /users/me/device-token để đăng ký token.
+ *  PUSH_PROVIDER=fcm: gửi thật qua Firebase Cloud Messaging (src/services/fcm.js), cần
+ *    FIREBASE_SERVICE_ACCOUNT=<đường dẫn file khoá service account>. Hướng dẫn: deploy/FCM.md
+ *  App gọi POST /users/me/device-token để đăng ký máy; token chết thì tự xoá khỏi database.
  *
  * Tôn trọng công tắc "Thông báo đẩy" trong Cài đặt (users.push_enabled).
  */
 const env = require('../config/env');
 const db = require('../config/db');
+const fcm = require('./fcm');
 
 async function deliver(tokens, notification) {
   switch (env.pushProvider) {
     case 'console':
       console.log(`[push]${notification.silent ? '[data]' : ''} -> ${tokens.length} thiết bị | ${notification.type || ''} ${notification.title}: ${notification.body}`);
       return;
+    case 'fcm': {
+      const { invalidTokens } = await fcm.send(tokens, notification);
+      if (invalidTokens.length) {
+        // Máy đã gỡ app / cài lại / token hết hạn: xoá để lần sau không gửi nữa
+        await db.query('DELETE FROM device_tokens WHERE token IN (?)', [invalidTokens]);
+      }
+      return;
+    }
     default:
       throw new Error(`PUSH_PROVIDER "${env.pushProvider}" chưa được hỗ trợ (xem src/services/push.js)`);
   }

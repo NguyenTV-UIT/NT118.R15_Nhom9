@@ -100,7 +100,7 @@ async function finish(row, event) {
       type: 'missed_call',
       title: caller?.display_name || 'Cuộc gọi nhỡ',
       body: call.type === 'video' ? 'Cuộc gọi video nhỡ' : 'Cuộc gọi thoại nhỡ',
-      data: { callId: call.id, matchId: call.matchId },
+      data: { callId: call.id, matchId: call.matchId, fromUserId: call.callerId, name: caller?.display_name || '' },
     });
   }
   return row;
@@ -177,7 +177,7 @@ async function start(userId, matchId, { type }) {
       type: 'incoming_call',
       title: from.displayName || 'Cuộc gọi đến',
       body: type === 'video' ? 'Đang gọi video cho bạn...' : 'Đang gọi cho bạn...',
-      data: { callId, matchId: match.id, type },
+      data: { callId, matchId: match.id, type, fromUserId: Number(userId), name: from.displayName || '' },
     });
   }
 

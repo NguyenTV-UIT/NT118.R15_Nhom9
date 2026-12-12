@@ -584,7 +584,7 @@ async function announceMatch(userId, targetId, matchId) {
       type: 'new_match',
       title: 'Tương hợp mới! 🎉',
       body: `Bạn và ${me.displayName} đã thích nhau. Gửi lời chào ngay!`,
-      data: { matchId, userId: Number(userId) },
+      data: { matchId, userId: Number(userId), name: me.displayName || '' },
     });
   }
 }

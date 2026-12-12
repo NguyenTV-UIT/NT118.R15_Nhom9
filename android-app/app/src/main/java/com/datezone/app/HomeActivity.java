@@ -84,6 +84,7 @@ public class HomeActivity extends AppCompatActivity {
         if (getSupportActionBar() != null) {
             getSupportActionBar().hide();
         }
+        askNotificationPermissionOnce();
 
         setContentView(R.layout.discovery_activity_home);
 
@@ -611,5 +612,15 @@ public class HomeActivity extends AppCompatActivity {
                 return false;
             });
         }
+    }
+
+    /** Android 13+: xin quyền hiện thông báo (tin nhắn, lượt thích, cuộc gọi khi app đang tắt) - chỉ hỏi 1 lần. */
+    private void askNotificationPermissionOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("datezone_prefs", MODE_PRIVATE);
+        if (prefs.getBoolean("askedNotificationPermission", false)) return;
+        prefs.edit().putBoolean("askedNotificationPermission", true).apply();
+        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7301);
     }
 }

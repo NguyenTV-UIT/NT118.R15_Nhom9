@@ -19,6 +19,12 @@ public class DateZoneApp extends Application {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int startedActivities;
     private Activity currentActivity;
+    private static DateZoneApp instance;
+
+    /** Có màn hình nào của app đang hiện không (PushService dùng để không hiện trùng thông báo). */
+    public static boolean isInForeground() {
+        return instance != null && instance.startedActivities > 0;
+    }
 
     /** App xuống nền quá vài giây thì ngắt realtime (trừ khi đang trong cuộc gọi). */
     private final Runnable stopRealtime = () -> {
@@ -28,6 +34,10 @@ public class DateZoneApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
+        // Thông báo khi app ở nền / đã tắt (Firebase). Chưa có google-services.json thì bỏ qua.
+        PushService.createChannels(this);
+        com.datezone.app.api.Push.syncToken(this);
         Realtime.get().addListener(this::onRealtimeEvent);
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override

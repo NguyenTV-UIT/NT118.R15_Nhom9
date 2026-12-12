@@ -14,6 +14,7 @@ Android app / Web Admin
 | `deploy.sh` | VPS, user thường | Mỗi lần có code mới |
 | `remote-deploy.sh` | Máy cá nhân (Git Bash) | Thay cho `deploy.sh`, khỏi SSH thủ công |
 | `nginx/dating-app.conf` | | Cấu hình reverse proxy (setup tự cài) |
+| `FCM.md` | | Hướng dẫn bật thông báo đẩy khi app đang tắt (Firebase) |
 | `../backend/ecosystem.config.js` | | Cấu hình PM2 |
 
 ## Bước 0: Security Group trên AWS

@@ -35,6 +35,7 @@ public class ChatCallActivity extends AppCompatActivity {
     public static final String EXTRA_ICE_SERVERS = "EXTRA_ICE_SERVERS";
     private static final long STATUS_POLL_MS = 4000; // chỉ để dự phòng; trạng thái chính đến qua WebSocket
     private static final int REQUEST_CALL_PERMISSIONS = 501;
+    private static final int REQUEST_CAMERA_TOGGLE = 4102; // xin quyền camera khi bấm bật video giữa cuộc gọi
 
     private boolean incoming;
     private boolean permissionsResolved;
@@ -328,6 +329,14 @@ public class ChatCallActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_CAMERA_TOGGLE) {
+            if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                turnVideoOn();
+            } else {
+                Toast.makeText(this, "Cần cấp quyền camera để bật video", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if (requestCode != REQUEST_CALL_PERMISSIONS) return;
         permissionsResolved = true;
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -347,15 +356,19 @@ public class ChatCallActivity extends AppCompatActivity {
                 Toast.makeText(ChatCallActivity.this, message, Toast.LENGTH_LONG).show();
             }
         });
-        media.attachViews(isVideoCall ? rendererLocal : null, isVideoCall ? rendererRemote : null);
+        // Gắn khung video cả khi gọi thoại: người kia có thể bật camera giữa chừng
+        media.attachViews(rendererLocal, rendererRemote);
         media.setMicEnabled(isMicOn);
+        if (isVideoOn && !media.hasLocalVideo() && !media.startLocalVideo()) isVideoOn = false; // gọi thoại đã bấm bật video trước khi thông
         media.setCameraEnabled(isVideoOn);
+        isFrontCamera = media.isFrontCamera();
+        updateVideoUI(false);
         media.setSpeakerState(speakerState);
         updateVideoViews();
     }
 
     private void updateVideoViews() {
-        if (media == null || !isVideoCall) return;
+        if (media == null) return;
         boolean remoteVideo = media.hasRemoteVideo();
         if (rendererRemote != null) rendererRemote.setVisibility(remoteVideo ? View.VISIBLE : View.GONE);
         if (ivCallAvatar != null) ivCallAvatar.setVisibility(remoteVideo ? View.GONE : View.VISIBLE);
@@ -389,10 +402,12 @@ public class ChatCallActivity extends AppCompatActivity {
         // Nút Xoay camera (Cam trước / Cam sau)
         if (btnSwitchCamera != null) {
             btnSwitchCamera.setOnClickListener(v -> {
-                if (media != null) media.switchCamera();
-                isFrontCamera = !isFrontCamera;
-                String camText = isFrontCamera ? "Cam trước" : "Cam sau";
-                Toast.makeText(this, "Đã chuyển sang " + camText, Toast.LENGTH_SHORT).show();
+                if (media == null) return;
+                // Cập nhật theo camera thật sau khi đổi xong (tránh lệch chữ "Cam trước / Cam sau")
+                media.switchCamera(front -> {
+                    isFrontCamera = front;
+                    Toast.makeText(this, "Đã chuyển sang " + (front ? "Cam trước" : "Cam sau"), Toast.LENGTH_SHORT).show();
+                });
             });
         }
 
@@ -408,10 +423,19 @@ public class ChatCallActivity extends AppCompatActivity {
         // Nút Mở/Tắt Video
         if (btnToggleVideo != null) {
             btnToggleVideo.setOnClickListener(v -> {
-                isVideoOn = !isVideoOn;
-                if (media != null) media.setCameraEnabled(isVideoOn);
-                updateVideoViews();
-                updateVideoUI(true);
+                if (isVideoOn) {
+                    isVideoOn = false;
+                    if (media != null) media.setCameraEnabled(false);
+                    updateVideoViews();
+                    updateVideoUI(true);
+                    return;
+                }
+                // Bật video (kể cả đang gọi thoại): xin quyền camera nếu chưa có
+                if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{android.Manifest.permission.CAMERA}, REQUEST_CAMERA_TOGGLE);
+                    return;
+                }
+                turnVideoOn();
             });
         }
 
@@ -428,6 +452,21 @@ public class ChatCallActivity extends AppCompatActivity {
         if (btnEndCall != null) {
             btnEndCall.setOnClickListener(v -> finishCall());
         }
+    }
+
+    /** Đã có quyền camera: bật hình (cuộc gọi chưa thông thì bật ngay khi thông). */
+    private void turnVideoOn() {
+        if (media != null && !media.startLocalVideo()) {
+            Toast.makeText(this, "Không bật được camera trong cuộc gọi này (máy bên kia cần cập nhật app)", Toast.LENGTH_LONG).show();
+            return;
+        }
+        isVideoOn = true;
+        if (media != null) {
+            media.setCameraEnabled(true);
+            isFrontCamera = media.isFrontCamera();
+        }
+        updateVideoViews();
+        updateVideoUI(true);
     }
 
     private void updateSpeakerUI(boolean showToast) {

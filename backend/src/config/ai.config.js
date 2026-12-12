@@ -31,6 +31,17 @@ module.exports = {
   // Model đọc tiêu chí + chọn người. Bản "flash-lite" nhanh, rẻ, có gói miễn phí - đủ cho đồ án
   model: process.env.AI_MODEL || 'gemini-3.5-flash-lite',
 
+  // Model dự phòng, thử lần lượt khi model chính hết lượt (429), quá tải (5xx) hoặc không tồn tại (404).
+  // Ghi tên model đúng như trên AI Studio, cách nhau bằng dấu phẩy. Để trống = không dự phòng.
+  // Mỗi model có hạn mức miễn phí riêng, nên thêm dự phòng cũng là có thêm lượt gọi.
+  fallbackModels: (process.env.AI_MODEL_FALLBACKS || '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean),
+
+  // Model vừa bị 429 / 5xx thì tạm bỏ qua bấy nhiêu giây, đi thẳng tới model dự phòng cho nhanh
+  modelCooldownSeconds: num(process.env.AI_MODEL_COOLDOWN_SECONDS, 60),
+
   // Số ứng viên (đã qua bộ lọc, lấy theo điểm thuật toán gốc) gửi cho AI đọc mỗi lần tìm.
   // Nhiều hơn = chọn kỹ hơn nhưng chậm & tốn token hơn.
   maxCandidates: num(process.env.AI_MAX_CANDIDATES, 40),

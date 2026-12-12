@@ -393,7 +393,6 @@ public class ProfileObject2Activity extends AppCompatActivity {
                     .alpha(0.2f)
                     .setDuration(280)
                     .withEndAction(() -> {
-                        Toast.makeText(this, "Đã bỏ qua Lượt thích", Toast.LENGTH_SHORT).show();
                         Intent resultIntent = new Intent();
                         resultIntent.putExtra(EXTRA_NAME, currentUserName);
                         resultIntent.putExtra(EXTRA_ACTION, ACTION_PASS);

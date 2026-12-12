@@ -118,12 +118,14 @@ async function rank({ viewer, f, pool, query }) {
     const cached = Boolean(result);
     if (!result) {
       const controller = new AbortController();
+      const used = {}; // gemini ghi lại model đã trả lời (model chính hoặc dự phòng)
       const raw = await withTimeout(
-        gemini.generateJson({ system: prompt.SYSTEM_PROMPT, user, schema: prompt.RESPONSE_SCHEMA }, controller.signal),
+        gemini.generateJson({ system: prompt.SYSTEM_PROMPT, user, schema: prompt.RESPONSE_SCHEMA }, controller.signal, used),
         aiConfig.timeoutMs,
         controller,
       );
       result = validatePicks(raw, sent.length, f.limit);
+      result.model = used.model || aiConfig.model;
       if (result.picks.length) cacheSet(key, result);
     }
     if (!result.picks.length) return fallback('AI không chọn được ai phù hợp, đang dùng thuật toán gốc', { considered: sent.length });
@@ -139,7 +141,7 @@ async function rank({ viewer, f, pool, query }) {
       meta: {
         enabled: true,
         used: true,
-        model: aiConfig.model,
+        model: result.model || aiConfig.model, // model thật sự đã trả lời (có thể là model dự phòng)
         understood: result.understood, // app hiện "AI hiểu: ..." cho người dùng kiểm tra
         criteria, // các tiêu chí đã gửi cho AI
         considered: sent.length, // số ứng viên AI đã đọc

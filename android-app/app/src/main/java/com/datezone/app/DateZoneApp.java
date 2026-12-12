@@ -82,13 +82,19 @@ public class DateZoneApp extends Application {
                 Toast.makeText(activity, "🎉 Bạn và " + name + " đã tương hợp!", Toast.LENGTH_LONG).show();
             }
         } else if ("like.new".equals(event) || "match.like".equals(event) || "user.like".equals(event)) {
+            // Server gửi { userId, superlike, user: hồ sơ công khai của người thích mình }
             if (activity != null && data != null) {
                 JSONObject user = data.optJSONObject("user");
                 if (user != null) {
                     String likerName = ChatUi.text(user, "displayName");
                     String avatarUrl = ChatUi.text(user, "avatarUrl");
-                    String age = user.isNull("age") ? "25 tuổi" : user.optInt("age") + " tuổi";
-                    InAppNotificationManager.showLikeNotification(activity, likerName, age, "Chiều cao 165 cm  Cân nặng 55 kg", "Cách bạn 2,5 km", avatarUrl, user);
+                    String age = user.isNull("age") ? "" : user.optInt("age") + " tuổi";
+                    // Chỉ dùng dữ liệu thật; cân nặng luôn ẩn với người khác
+                    String details = user.isNull("heightCm") ? "" : "Chiều cao " + user.optInt("heightCm") + " cm";
+                    String location = user.isNull("distanceKm") ? "" : "Cách bạn " + user.optInt("distanceKm") + " km";
+                    InAppNotificationManager.showLikeNotification(activity, likerName, age, details, location, avatarUrl, user);
+                } else {
+                    Toast.makeText(activity, data.optBoolean("superlike") ? "Có người vừa siêu thích bạn ⭐" : "Có người vừa thích bạn ❤️", Toast.LENGTH_SHORT).show();
                 }
             }
         } else if ("session.revoked".equals(event) || "SESSION_REVOKED".equals(event) || "auth.session_revoked".equals(event)) {
@@ -98,15 +104,20 @@ public class DateZoneApp extends Application {
                 else if (data.has("reason")) msg = ChatUi.text(data, "reason");
             }
             com.datezone.app.api.AuthFlow.handleSessionRevoked(this, msg);
-        } else if ("chat.message".equals(event)) {
+        } else if ("message.new".equals(event) || "chat.message".equals(event)) {
+            // Server gửi { message: {matchId, content, preview, fromMe, ...}, intimacy, unlocked, user: người gửi }
             if (activity != null && data != null) {
-                JSONObject user = data.optJSONObject("user");
                 JSONObject msg = data.optJSONObject("message");
-                if (user != null && msg != null && !msg.optBoolean("fromMe")) {
-                    String senderName = ChatUi.text(user, "displayName");
-                    String avatarUrl = ChatUi.text(user, "avatarUrl");
-                    String text = ChatUi.text(msg, "text");
-                    long matchId = data.optLong("matchId");
+                if (msg != null && !msg.optBoolean("fromMe") && !"call".equals(msg.optString("type"))) {
+                    JSONObject user = data.optJSONObject("user");
+                    long matchId = msg.optLong("matchId", data.optLong("matchId"));
+                    // Đang mở đúng cuộc trò chuyện này thì không hiện popup
+                    if (activity instanceof ChatDetailActivity
+                            && activity.getIntent().getLongExtra(ChatDetailActivity.EXTRA_MATCH_ID, -1) == matchId) return;
+                    String senderName = user == null ? "" : ChatUi.text(user, "displayName");
+                    String avatarUrl = user == null ? "" : ChatUi.text(user, "avatarUrl");
+                    String text = ChatUi.text(msg, "preview");
+                    if (text.isEmpty()) text = ChatUi.text(msg, "content");
                     InAppNotificationManager.show(activity, senderName, avatarUrl, text, matchId, user);
                 }
             }

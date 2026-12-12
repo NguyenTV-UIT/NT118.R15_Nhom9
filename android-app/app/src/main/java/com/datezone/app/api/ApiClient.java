@@ -76,7 +76,9 @@ public final class ApiClient {
 
     JSONObject executePublic(String method, String path, JSONObject body) throws Exception {
         Reply reply = exchange(method, path, Payload.json(body), "");
-        requireSuccess(reply);
+        // Request công khai (đăng nhập, đăng ký, quên mật khẩu...): 401 ở đây là sai mật khẩu / sai mã,
+        // KHÔNG phải phiên bị huỷ -> chỉ báo lỗi, không xoá phiên hay mở lại màn hình đăng nhập.
+        requireSuccess(reply, false);
         return reply.json;
     }
 
@@ -103,7 +105,7 @@ public final class ApiClient {
                         AuthFlow.handleSessionRevoked(context, "Phiên đăng nhập đã bị hủy hoặc hết hạn từ thiết bị khác.");
                         throw new IOException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
                     }
-                    requireSuccess(renewed);
+                    requireSuccess(renewed, false);
                     if (!session.saveRefreshedTokens(generation, renewed.json.getJSONObject("data")))
                         throw new IOException("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.");
                 }
@@ -116,7 +118,7 @@ public final class ApiClient {
             reply = exchange(method, path, body, token);
         }
         requireCurrentSession(generation);
-        requireSuccess(reply);
+        requireSuccess(reply, true);
         return reply.json;
     }
 
@@ -125,7 +127,8 @@ public final class ApiClient {
             throw new IOException("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.");
     }
 
-    private void requireSuccess(Reply reply) throws IOException {
+    /** @param authenticated true = request có gửi token -> 401 / SESSION_REVOKED nghĩa là phiên đã hết hiệu lực. */
+    private void requireSuccess(Reply reply, boolean authenticated) throws IOException {
         if (reply.status < 200 || reply.status >= 300 || !reply.json.optBoolean("success")) {
             String code = reply.json.optString("code", "");
             String message = reply.json.optString("message", "Máy chủ trả về lỗi " + reply.status);
@@ -134,7 +137,7 @@ public final class ApiClient {
                 JSONObject error = errors.optJSONObject(i);
                 if (error != null) message += "\n" + error.optString("message");
             }
-            if (reply.status == 401 || "SESSION_REVOKED".equalsIgnoreCase(code) || "session.revoked".equalsIgnoreCase(code)) {
+            if (authenticated && (reply.status == 401 || "SESSION_REVOKED".equalsIgnoreCase(code) || "session.revoked".equalsIgnoreCase(code))) {
                 AuthFlow.handleSessionRevoked(context, message);
             }
             throw new IOException(message);

@@ -45,6 +45,8 @@ public class OtpVerificationActivity extends AppCompatActivity {
     public static final String EXTRA_PENDING_TOKEN = "EXTRA_PENDING_TOKEN";
     public static final String EXTRA_EMAIL_CHANGE_TOKEN = "EXTRA_EMAIL_CHANGE_TOKEN";
     private String pendingToken;
+    /** FLOW_REGISTER: mật khẩu người dùng vừa nhập ở màn Đăng ký, gửi kèm OTP khi tạo tài khoản. */
+    public static final String EXTRA_REGISTER_PASSWORD = "EXTRA_REGISTER_PASSWORD";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -219,6 +221,18 @@ public class OtpVerificationActivity extends AppCompatActivity {
                     });
             return;
         }
+        if (FLOW_REGISTER.equals(flowType)) {
+            // Đăng ký bước 2: tạo tài khoản kèm OTP -> đăng nhập luôn và vào các màn hình điền hồ sơ
+            String password = getIntent().getStringExtra(EXTRA_REGISTER_PASSWORD);
+            if (password == null || password.isEmpty()) {
+                Toast.makeText(this, "Vui lòng quay lại màn hình đăng ký và nhập lại mật khẩu.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            com.datezone.app.api.ApiUi.send(this, R.id.btnVerify, false, "POST", "auth/register",
+                    com.datezone.app.api.ApiUi.data("email", email, "password", password, "otp", otp),
+                    response -> com.datezone.app.api.AuthFlow.signedIn(this, response));
+            return;
+        }
         if (!FLOW_FORGOT_PASSWORD.equals(flowType)) {
             Toast.makeText(this, "Chức năng xác minh này chưa được máy chủ hỗ trợ.", Toast.LENGTH_LONG).show();
             return;
@@ -299,8 +313,9 @@ public class OtpVerificationActivity extends AppCompatActivity {
                     });
             return;
         }
-        if (!FLOW_FORGOT_PASSWORD.equals(flowType)) return;
-        com.datezone.app.api.ApiUi.send(this, R.id.tvResendOtp, false, "POST", "auth/password/forgot",
+        if (!FLOW_FORGOT_PASSWORD.equals(flowType) && !FLOW_REGISTER.equals(flowType)) return;
+        String resendPath = FLOW_REGISTER.equals(flowType) ? "auth/register/send-otp" : "auth/password/forgot";
+        com.datezone.app.api.ApiUi.send(this, R.id.tvResendOtp, false, "POST", resendPath,
                 com.datezone.app.api.ApiUi.data("email", email), response -> {
                     resendAfter = response.getJSONObject("data").optInt("resendAfter", 30);
                     resendAvailableAt = 0;

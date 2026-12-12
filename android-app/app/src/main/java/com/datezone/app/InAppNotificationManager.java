@@ -24,10 +24,8 @@ public class InAppNotificationManager {
     public static void show(Activity activity, String senderName, String avatarUrl, String messageText, long matchId, JSONObject partnerJson) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
 
-        // Nếu đang mở đúng trang chat của đối phương đó thì không hiện Popup thông báo đè lên nữa
-        if (activity instanceof ChatDetailActivity) {
-            return;
-        }
+        // Việc bỏ qua khi đang mở đúng cuộc trò chuyện đó do DateZoneApp kiểm tra (so matchId),
+        // để đang chat với người A vẫn nhận được popup tin nhắn của người B.
 
         Handler mainHandler = new Handler(Looper.getMainLooper());
         mainHandler.post(() -> {
@@ -132,9 +130,9 @@ public class InAppNotificationManager {
                         popupWindow.dismiss();
                         android.content.Intent intent = new android.content.Intent(activity, ProfileObject2Activity.class);
                         intent.putExtra(ProfileObject2Activity.EXTRA_NAME, name);
-                        intent.putExtra(ProfileObject2Activity.EXTRA_AGE, age != null ? age : "25 tuổi");
-                        intent.putExtra(ProfileObject2Activity.EXTRA_DETAILS, details != null ? details : "Chiều cao 165 cm  Cân nặng 55 kg  Giới tính Nữ");
-                        intent.putExtra(ProfileObject2Activity.EXTRA_LOCATION, location != null ? location : "Cách bạn 2,5 km");
+                        intent.putExtra(ProfileObject2Activity.EXTRA_AGE, age != null ? age : "");
+                        intent.putExtra(ProfileObject2Activity.EXTRA_DETAILS, details != null ? details : "");
+                        intent.putExtra(ProfileObject2Activity.EXTRA_LOCATION, location != null ? location : "");
                         if (remoteProfileJson != null) {
                             intent.putExtra(ProfileObject2Activity.EXTRA_REMOTE_PROFILE, remoteProfileJson.toString());
                         }

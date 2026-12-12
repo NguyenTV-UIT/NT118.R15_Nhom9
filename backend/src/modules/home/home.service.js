@@ -234,6 +234,12 @@ async function findCandidates(viewer, f, userTaste = null, aiOpts = null) {
   // Sắp xếp theo điểm (mặc định); các kiểu khác đã sắp sẵn bằng SQL
   const byScore = !f.recycle && (!f.sort || f.sort === 'score');
   if (byScore) scored.sort((a, b) => b.rankScore - a.rankScore);
+  if (f.recycle) {
+    // Xoay vòng: SQL đã lấy những người quẹt LÂU NHẤT trước (đến lượt hiện lại). Trong lượt đó vẫn xếp
+    // theo độ phù hợp như lần đầu, để danh sách không bị đảo lộn theo thời điểm quẹt / id.
+    scored.splice(f.limit);
+    scored.sort((a, b) => b.rankScore - a.rankScore);
+  }
 
   // Gợi ý bằng AI (tuỳ chọn): LLM đọc tiêu chí đã chọn + hồ sơ ứng viên, tự chọn & xếp hạng danh sách cuối.
   // Lỗi / chưa có key / quá thời gian -> giữ nguyên kết quả thuật toán gốc.
@@ -425,7 +431,8 @@ async function search(userId, query) {
   // Đã quẹt hết người khớp bộ lọc: xoay lại từ đầu (vẫn đúng bộ lọc) thay vì trả danh sách rỗng
   let recycled = false;
   if (!items.length) {
-    items = await findCandidates(viewer, { ...f, recycle: true }, userTaste, aiOpts);
+    // Danh sách xem lại không đưa qua AI: giữ thứ tự ổn định và đỡ tốn lượt gọi Gemini
+    items = await findCandidates(viewer, { ...f, recycle: true }, userTaste);
     recycled = items.length > 0;
   }
   const meta = { personalization: personalizationMeta(userTaste, await countSwipes(userId)), recycled, ignoredFilters };
@@ -554,7 +561,10 @@ async function swipe(userId, targetId, action) {
 /** Báo cho người được thích: realtime nếu đang mở app (cập nhật tab Lượt thích), không thì thông báo đẩy. */
 async function announceLike(userId, targetId, action) {
   const superlike = action === 'superlike';
-  const delivered = hub.sendToUser(targetId, 'like.new', { userId: Number(userId), superlike });
+  // Kèm hồ sơ người thích (dưới góc nhìn người nhận) để app hiện popup "X vừa thích bạn" mà không phải gọi thêm API
+  let user = null;
+  try { user = await usersService.getPublicProfile(targetId, userId); } catch { /* bị chặn / hồ sơ chưa xong: gửi không kèm */ }
+  const delivered = hub.sendToUser(targetId, 'like.new', { userId: Number(userId), superlike, user });
   if (!delivered) {
     await push.notify(targetId, {
       type: superlike ? 'super_like' : 'new_like',

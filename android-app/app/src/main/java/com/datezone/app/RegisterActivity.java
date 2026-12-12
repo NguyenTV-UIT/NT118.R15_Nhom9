@@ -91,9 +91,17 @@ public class RegisterActivity extends AppCompatActivity {
             return;
         }
 
-        com.datezone.app.api.ApiUi.send(this, R.id.btnRegister, false, "POST", "auth/register",
-                com.datezone.app.api.ApiUi.data("email", email, "password", password),
-                response -> com.datezone.app.api.AuthFlow.signedIn(this, response));
+        // Bước 1: gửi OTP xác thực email -> bước 2 ở OtpVerificationActivity (FLOW_REGISTER)
+        // gọi POST /auth/register kèm otp. Email đã có tài khoản thì server báo lỗi ngay ở bước này.
+        com.datezone.app.api.ApiUi.send(this, R.id.btnRegister, false, "POST", "auth/register/send-otp",
+                com.datezone.app.api.ApiUi.data("email", email), response -> {
+                    Intent intent = new Intent(this, OtpVerificationActivity.class);
+                    intent.putExtra(OtpVerificationActivity.EXTRA_FLOW_TYPE, OtpVerificationActivity.FLOW_REGISTER);
+                    intent.putExtra(OtpVerificationActivity.EXTRA_EMAIL, email);
+                    intent.putExtra(OtpVerificationActivity.EXTRA_REGISTER_PASSWORD, password);
+                    intent.putExtra("resendAfter", response.getJSONObject("data").optInt("resendAfter", 30));
+                    startActivity(intent);
+                });
     }
 
     private void showError(EditText input, String message) {

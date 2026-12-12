@@ -55,7 +55,7 @@ public class LoginActivity extends AppCompatActivity {
         edtPassword = findViewById(R.id.edtPassword);
 
         Intent launchIntent = getIntent();
-        if (launchIntent != null && launchIntent.hasExtra("EXTRA_LOGOUT_REASON")) {
+        if (savedInstanceState == null && launchIntent != null && launchIntent.hasExtra("EXTRA_LOGOUT_REASON")) {
             String reason = launchIntent.getStringExtra("EXTRA_LOGOUT_REASON");
             if (reason != null && !reason.trim().isEmpty()) {
                 android.widget.Toast.makeText(this, reason, android.widget.Toast.LENGTH_LONG).show();

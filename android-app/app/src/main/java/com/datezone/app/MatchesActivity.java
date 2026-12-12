@@ -162,10 +162,7 @@ public class MatchesActivity extends AppCompatActivity {
                 swiping = false;
                 org.json.JSONObject data = response.getJSONObject("data");
                 removeMatchItemAt(indexOfUser(item.getUserId()));
-                if (!like) {
-                    Toast.makeText(MatchesActivity.this, "Đã bỏ qua Lượt thích", Toast.LENGTH_SHORT).show();
-                    return;
-                }
+                if (!like) return; // bỏ qua: thẻ biến mất là đủ, không hiện thông báo
                 if (!data.optBoolean("matched")) return;
                 long matchId = data.optLong("matchId");
                 org.json.JSONObject user = data.optJSONObject("user");

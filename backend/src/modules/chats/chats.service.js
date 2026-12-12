@@ -17,6 +17,7 @@ const ApiError = require('../../utils/ApiError');
 const hub = require('../../realtime/hub');
 const push = require('../../services/push');
 const usersService = require('../users/users.service');
+const { ageFromBirthday } = require('../../utils/age');
 const { UPLOAD_DIR } = require('../../middlewares/upload');
 
 const CHAT_DIR = path.join(UPLOAD_DIR, 'chat');
@@ -348,13 +349,35 @@ async function insertMessage(userId, match, { type, content, clientId }) {
   const unlocked = unlockedBetween(before, intimacyOf(after, userId));
   const partnerId = match.partnerId;
   const mine = { message: toMessage(row, userId), intimacy: intimacyOf(after, userId), unlocked };
-  const theirs = { message: toMessage(row, partnerId), intimacy: intimacyOf(after, partnerId), unlocked };
+  // Kèm tên + ảnh đại diện người gửi để app hiện popup "tin nhắn mới" ở mọi màn hình
+  const theirs = { message: toMessage(row, partnerId), intimacy: intimacyOf(after, partnerId), unlocked, user: await senderCard(userId) };
 
   // Người nhận đang mở app -> WebSocket; không thì gửi thông báo đẩy
   const delivered = hub.sendToUser(partnerId, 'message.new', theirs);
   hub.sendToUser(userId, 'message.new', mine); // đồng bộ các thiết bị khác của người gửi
   if (!delivered) notifyOffline(userId, partnerId, match.id, mine.message).catch(() => {});
   return mine;
+}
+
+/** Thông tin ngắn về người gửi tin (id, tên, tuổi, ảnh đại diện) cho popup thông báo trên app. */
+async function senderCard(userId) {
+  try {
+    const [row] = await db.query(
+      `SELECT p.display_name, p.birthday,
+              (SELECT ph.url FROM photos ph WHERE ph.user_id = p.user_id ORDER BY ph.position, ph.id LIMIT 1) AS avatar
+         FROM profiles p WHERE p.user_id = ?`,
+      [userId],
+    );
+    if (!row) return null;
+    return {
+      id: Number(userId),
+      displayName: row.display_name,
+      age: ageFromBirthday(row.birthday),
+      avatarUrl: row.avatar ? usersService.toPhotoUrl(row.avatar) : null,
+    };
+  } catch {
+    return null; // thiếu thông tin người gửi không được làm hỏng việc gửi tin
+  }
 }
 
 async function notifyOffline(senderId, receiverId, matchId, message) {

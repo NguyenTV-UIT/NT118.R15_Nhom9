@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class HomeActivity extends AppCompatActivity {
+    private boolean recycleNoticeShown; // đã báo "xem lại từ đầu" cho đợt xoay vòng hiện tại
 
     public static class ProfileModel {
         final RemoteProfile remote;
@@ -188,8 +189,11 @@ public class HomeActivity extends AppCompatActivity {
                 if (meta != null && !meta.isNull("expanded"))
                     Toast.makeText(HomeActivity.this, response.optString("message"), Toast.LENGTH_LONG).show();
                 showAiStatus(meta == null ? null : meta.optJSONObject("ai"));
-                if (meta != null && meta.optBoolean("recycled"))
+                // Chỉ báo 1 lần khi bắt đầu xem lại, không lặp lại ở mỗi lượt tải thêm
+                boolean recycledNow = meta != null && meta.optBoolean("recycled");
+                if (recycledNow && !recycleNoticeShown)
                     Toast.makeText(HomeActivity.this, "Bạn đã xem hết người phù hợp, xem lại từ đầu nhé", Toast.LENGTH_LONG).show();
+                recycleNoticeShown = recycledNow;
             }
             @Override public void onError(String message) {
                 loading = false;
@@ -514,9 +518,8 @@ public class HomeActivity extends AppCompatActivity {
                                 }
                         );
                         matchDialog.show();
-                    } else {
-                        Toast.makeText(this, actionText + " thành công!", Toast.LENGTH_SHORT).show();
                     }
+                    // Quẹt thường (thích / bỏ qua) không hiện thông báo: thẻ trượt đi đã đủ phản hồi
                     currentProfileIndex++;
                     displayCurrentProfiles();
                     isAnimating = false;

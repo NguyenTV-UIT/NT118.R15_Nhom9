@@ -26,6 +26,8 @@ import org.webrtc.MediaStreamTrack;
 import org.webrtc.PeerConnection;
 import org.webrtc.PeerConnectionFactory;
 import org.webrtc.RtpReceiver;
+import org.webrtc.RtpSender;
+import org.webrtc.RtpTransceiver;
 import org.webrtc.SdpObserver;
 import org.webrtc.SessionDescription;
 import org.webrtc.SurfaceTextureHelper;
@@ -45,6 +47,10 @@ import java.util.List;
  *   người gọi  -> {type:"offer", sdp}
  *   người nhận -> {type:"answer", sdp}
  *   cả hai     -> {type:"candidate", candidate, sdpMid, sdpMLineIndex}
+ *   cả hai     -> {type:"video", on}         (mình vừa bật / tắt camera: bên kia hiện hình hay ảnh đại diện)
+ *
+ * Mọi cuộc gọi (kể cả gọi thoại) đều thoả thuận sẵn 1 kênh video hai chiều. Gọi thoại thì kênh này để trống;
+ * bấm bật camera giữa chừng chỉ cần gắn camera vào kênh (RtpSender.setTrack), không phải thoả thuận lại.
  *
  * Đối tượng này sống độc lập với màn hình cuộc gọi (thu nhỏ cuộc gọi vẫn nghe được); màn hình chỉ gắn / gỡ khung video.
  */
@@ -93,6 +99,24 @@ public final class CallMedia {
     private boolean previousSpeaker;
 
     private final Realtime.Listener signalListener = this::onRealtimeEvent;
+    /** Kênh gửi hình của mình (có từ đầu, kể cả gọi thoại). null = bên kia dùng bản app cũ, không có kênh video. */
+    private RtpSender videoSender;
+    /** Đã bấm bật camera nhưng kênh video chưa sẵn sàng (người nhận chưa nhận offer) -> bật khi có kênh. */
+    private boolean pendingVideo;
+    private boolean frontCamera = true;
+    /** Bên kia đang bật camera không (gọi video: mặc định có; gọi thoại: chờ tín hiệu "video"). */
+    private boolean remoteVideoOn;
+    /** Trạng thái camera mình đã báo cho bên kia lần gần nhất. */
+    private boolean localVideoAnnounced;
+
+    /**
+     * Có lật ngang khung xem trước của camera trước không. false = mình thấy đúng như người kia thấy
+     * (chữ không bị ngược) - theo góp ý khi test. Đổi thành true nếu muốn kiểu "soi gương" như app chụp ảnh.
+     */
+    private static final boolean MIRROR_FRONT_PREVIEW = false;
+
+    public interface CameraSwitched { void onSwitched(boolean front); }
+
     private final Runnable readyTask = new Runnable() {
         @Override public void run() {
             if (released || remoteDescriptionSet || readySent >= READY_RETRIES) return;
@@ -132,11 +156,14 @@ public final class CallMedia {
         this.initiator = initiator;
         this.eglBase = EglBase.create();
         this.audioManager = (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
+        this.remoteVideoOn = video;
+        this.localVideoAnnounced = video;
     }
 
     public long getCallId() { return callId; }
     public boolean isConnected() { return connected; }
-    public boolean hasRemoteVideo() { return remoteVideoTrack != null; }
+    public boolean hasRemoteVideo() { return remoteVideoTrack != null && remoteVideoOn; }
+    public boolean isFrontCamera() { return frontCamera; }
 
     public void setListener(Listener listener) {
         this.listener = listener;
@@ -165,7 +192,16 @@ public final class CallMedia {
         audioTrack = factory.createAudioTrack("audio0", audioSource);
         peer.addTrack(audioTrack, streamIds);
 
-        if (video && hasPermission(android.Manifest.permission.CAMERA)) startCamera(streamIds);
+        if (video && hasPermission(android.Manifest.permission.CAMERA)) startCamera();
+        if (videoTrack != null) {
+            videoSender = peer.addTrack(videoTrack, streamIds);
+        } else if (initiator) {
+            // Gọi thoại (hoặc chưa có quyền camera): vẫn mở sẵn kênh video trống để bật camera giữa chừng được
+            RtpTransceiver transceiver = peer.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
+                    new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV, streamIds));
+            videoSender = transceiver.getSender();
+        }
+        // Người nhận chưa có camera: kênh video lấy theo offer của người gọi (xem bindVideoTransceiver)
 
         if (audioManager != null) {
             previousAudioMode = audioManager.getMode();
@@ -182,7 +218,8 @@ public final class CallMedia {
         return appContext.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
-    private void startCamera(List<String> streamIds) {
+    /** Mở camera (ưu tiên camera trước) và tạo videoTrack; chưa gắn vào kết nối. */
+    private void startCamera() {
         Camera2Enumerator enumerator = new Camera2Enumerator(appContext);
         String chosen = null;
         for (String name : enumerator.getDeviceNames()) {
@@ -190,6 +227,7 @@ public final class CallMedia {
             if (chosen == null) chosen = name;
         }
         if (chosen == null) return; // máy không có camera: gọi chỉ có tiếng
+        frontCamera = enumerator.isFrontFacing(chosen);
         capturer = enumerator.createCapturer(chosen, null);
         if (capturer == null) return;
         textureHelper = SurfaceTextureHelper.create("datezone-capture", eglBase.getEglBaseContext());
@@ -197,8 +235,43 @@ public final class CallMedia {
         capturer.initialize(textureHelper, appContext, videoSource.getCapturerObserver());
         capturer.startCapture(640, 480, 24);
         videoTrack = factory.createVideoTrack("video0", videoSource);
-        peer.addTrack(videoTrack, streamIds);
-        if (localView != null) videoTrack.addSink(localView);
+        if (localView != null) {
+            localView.setMirror(MIRROR_FRONT_PREVIEW && frontCamera);
+            videoTrack.addSink(localView);
+        }
+    }
+
+    /**
+     * Người nhận: sau khi nhận offer, lấy kênh video trong offer làm kênh gửi hình của mình (nếu chưa có),
+     * để sau này bật camera giữa cuộc gọi thoại được.
+     */
+    private void bindVideoTransceiver() {
+        if (peer == null || videoSender != null) return;
+        for (RtpTransceiver transceiver : peer.getTransceivers()) {
+            if (transceiver.getMediaType() != MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) continue;
+            transceiver.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_RECV);
+            videoSender = transceiver.getSender();
+            break;
+        }
+        if (videoSender != null && pendingVideo) {
+            pendingVideo = false;
+            attachCameraToSender();
+        }
+    }
+
+    private boolean attachCameraToSender() {
+        if (videoTrack == null) startCamera();
+        if (videoTrack == null || videoSender == null) return false;
+        videoSender.setTrack(videoTrack, true); // kết nối giữ track, tự giải phóng khi kết thúc cuộc gọi
+        announceLocalVideo(videoTrack.enabled());
+        return true;
+    }
+
+    private void announceLocalVideo(boolean on) {
+        if (on == localVideoAnnounced) return;
+        localVideoAnnounced = on;
+        try { sendSignal(signal("video").put("on", on)); }
+        catch (JSONException ignored) { }
     }
 
     /** [{ urls: "stun:..." | [..], username?, credential? }] -> danh sách máy chủ ICE. Rỗng thì dùng STUN công cộng của Google. */
@@ -268,10 +341,17 @@ public final class CallMedia {
                     main.post(() -> {
                         remoteDescriptionSet = true;
                         drainCandidates();
-                        if ("offer".equals(type)) createAnswer();
+                        if ("offer".equals(type)) {
+                            bindVideoTransceiver();
+                            createAnswer();
+                        }
                     });
                 }
             }, description);
+        } else if ("video".equals(type)) {
+            // Bên kia bật / tắt camera
+            remoteVideoOn = signal.optBoolean("on");
+            if (listener != null) listener.onRemoteVideo(hasRemoteVideo());
         } else if ("candidate".equals(type)) {
             IceCandidate candidate = new IceCandidate(signal.optString("sdpMid"), signal.optInt("sdpMLineIndex"), signal.optString("candidate"));
             if (remoteDescriptionSet) peer.addIceCandidate(candidate);
@@ -288,7 +368,8 @@ public final class CallMedia {
     private MediaConstraints offerConstraints() {
         MediaConstraints constraints = new MediaConstraints();
         constraints.mandatory.add(new MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"));
-        constraints.mandatory.add(new MediaConstraints.KeyValuePair("OfferToReceiveVideo", video ? "true" : "false"));
+        // Luôn nhận video (kể cả gọi thoại): "false" sẽ làm WebRTC đóng chiều nhận của kênh video đã mở sẵn
+        constraints.mandatory.add(new MediaConstraints.KeyValuePair("OfferToReceiveVideo", "true"));
         return constraints;
     }
 
@@ -328,7 +409,7 @@ public final class CallMedia {
         remoteView = remote;
         if (local != null) {
             local.init(eglBase.getEglBaseContext(), null);
-            local.setMirror(true);
+            local.setMirror(MIRROR_FRONT_PREVIEW && frontCamera); // camera sau không bao giờ lật
             local.setZOrderMediaOverlay(true);
             if (videoTrack != null) videoTrack.addSink(local);
         }
@@ -359,10 +440,43 @@ public final class CallMedia {
 
     public void setCameraEnabled(boolean enabled) {
         if (videoTrack != null) videoTrack.setEnabled(enabled);
+        announceLocalVideo(enabled && videoTrack != null);
     }
 
-    public void switchCamera() {
-        if (capturer != null) capturer.switchCamera(null);
+    /**
+     * Bật camera giữa cuộc gọi (kể cả cuộc gọi thoại). Cần quyền CAMERA trước.
+     * Trả về false nếu không bật được (không có camera / bên kia dùng bản app cũ không có kênh video).
+     */
+    public boolean startLocalVideo() {
+        if (released || peer == null || !hasPermission(android.Manifest.permission.CAMERA)) return false;
+        if (videoTrack != null) {
+            videoTrack.setEnabled(true);
+            announceLocalVideo(true);
+            return true;
+        }
+        if (videoSender == null) {
+            if (initiator || remoteDescriptionSet) return false; // kết nối không có kênh video
+            pendingVideo = true; // người nhận chưa nhận offer: bật khi có kênh
+            return true;
+        }
+        return attachCameraToSender();
+    }
+
+    /** Đổi camera trước / sau; done nhận camera đang dùng (để màn hình hiện đúng "Cam trước / Cam sau"). */
+    public void switchCamera(CameraSwitched done) {
+        if (capturer == null) return;
+        capturer.switchCamera(new CameraVideoCapturer.CameraSwitchHandler() {
+            @Override public void onCameraSwitchDone(boolean isFront) {
+                main.post(() -> {
+                    frontCamera = isFront;
+                    if (localView != null) localView.setMirror(MIRROR_FRONT_PREVIEW && isFront);
+                    if (done != null) done.onSwitched(isFront);
+                });
+            }
+            @Override public void onCameraSwitchError(String error) {
+                Log.w(TAG, "Không đổi được camera: " + error);
+            }
+        });
     }
 
     /** 0: loa ngoài, 1: loa trong (áp tai), 2: tắt tiếng người kia. */
@@ -438,6 +552,9 @@ public final class CallMedia {
                 if (state == PeerConnection.IceConnectionState.CONNECTED || state == PeerConnection.IceConnectionState.COMPLETED) {
                     if (!connected) {
                         connected = true;
+                        // Báo lại trạng thái camera khi 2 máy đã thông (gói báo trước đó có thể đến lúc bên kia chưa sẵn sàng)
+                        try { sendSignal(signal("video").put("on", localVideoAnnounced)); }
+                        catch (JSONException ignored) { }
                         if (listener != null) listener.onConnected();
                     }
                 } else if (state == PeerConnection.IceConnectionState.FAILED) {
@@ -453,7 +570,7 @@ public final class CallMedia {
                 if (track instanceof VideoTrack) {
                     remoteVideoTrack = (VideoTrack) track;
                     if (remoteView != null) remoteVideoTrack.addSink(remoteView);
-                    if (listener != null) listener.onRemoteVideo(true);
+                    if (listener != null) listener.onRemoteVideo(hasRemoteVideo());
                 } else if (track instanceof AudioTrack) {
                     remoteAudioTrack = (AudioTrack) track;
                 }

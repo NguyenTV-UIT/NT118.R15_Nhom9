@@ -4,7 +4,7 @@
 #  Hệ điều hành: Ubuntu 22.04 / 24.04 (EC2 hoặc VPS bất kỳ)
 #
 #  Cách chạy (trên VPS):
-#    git clone -b Backend_API_v1 https://github.com/NguyenTV-UIT/NT118.R15_Nhom9.git ~/NT118.R15_Nhom9
+#    git clone -b main https://github.com/NguyenTV-UIT/NT118.R15_Nhom9.git ~/NT118.R15_Nhom9
 #    cd ~/NT118.R15_Nhom9 && sudo bash deploy/setup-server.sh
 #
 #  Script làm:

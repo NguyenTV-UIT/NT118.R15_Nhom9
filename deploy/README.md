@@ -39,7 +39,7 @@ Windows dùng Git Bash hoặc PowerShell. Nếu báo lỗi quyền file `.pem`, 
 ## Bước 2: Cài đặt lần đầu (khoảng 5 phút)
 
 ```bash
-git clone -b Backend_API_v1 https://github.com/NguyenTV-UIT/NT118.R15_Nhom9.git ~/NT118.R15_Nhom9
+git clone -b main https://github.com/NguyenTV-UIT/NT118.R15_Nhom9.git ~/NT118.R15_Nhom9
 cd ~/NT118.R15_Nhom9
 sudo bash deploy/setup-server.sh
 ```

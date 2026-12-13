@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DateZone · Quản trị</title>
+  <link rel="icon" type="image/png" sizes="128x128" href="./datezone-logo.png">
+  <link rel="stylesheet" href="./styles.css?v=datezone-brand">
+  <script src="./admin.js" defer></script>
+</head>
+<body>
+  <main id="login" class="login">
+    <div class="login-brand">
+      <img class="brand-logo" src="./datezone-logo.png" width="48" height="48" alt="">
+      <span>Date Zone</span>
+    </div>
+    <form id="login-form" class="login-card">
+      <h1>Đăng nhập quản trị</h1>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required maxlength="255">
+      <label for="password">Mật khẩu</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <div id="otp-fields" hidden>
+        <label for="otp">Mã xác thực qua email</label>
+        <input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled>
+        <div class="otp-actions">
+          <button id="otp-reset" type="button" class="quiet">Đổi tài khoản</button>
+          <button id="otp-resend" type="button" class="quiet">Gửi lại mã</button>
+        </div>
+      </div>
+      <p id="login-notice" class="notice" role="status"></p>
+      <button id="login-submit" class="primary" type="submit">Đăng nhập</button>
+    </form>
+  </main>
+
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-logo" src="./datezone-logo.png" width="48" height="48" alt="">
+        <span>Date Zone<small>Quản trị</small></span>
+      </div>
+      <nav aria-label="Quản trị">
+        <button type="button" data-view="overview" aria-current="page">Tổng quan</button>
+        <button type="button" data-view="reports">Báo cáo</button>
+        <button type="button" data-view="users">Người dùng</button>
+      </nav>
+      <button id="logout" type="button" class="quiet">Đăng xuất</button>
+    </aside>
+    <main class="content">
+      <header class="topbar">
+        <h1 id="view-title" tabindex="-1">Tổng quan</h1>
+        <span id="admin-email" class="account"></span>
+      </header>
+      <p id="workspace-notice" class="notice" role="status"></p>
+      <section id="overview" aria-label="Thống kê">
+        <div class="metrics">
+          <article class="metric"><h2>Tài khoản người dùng</h2><output id="count-users">–</output></article>
+          <article class="metric"><h2>Tài khoản bị khóa</h2><output id="count-banned">–</output></article>
+          <article class="metric priority"><h2>Báo cáo chờ xử lý</h2><output id="count-reports">–</output></article>
+        </div>
+        <button id="open-pending" class="primary" type="button">Xem báo cáo chờ xử lý</button>
+      </section>
+      <section id="listing" class="panel" aria-labelledby="view-title" hidden>
+        <form id="filters" class="filters">
+          <label id="search-field">Tìm người dùng
+            <input id="user-search" type="search" placeholder="Tên hoặc email" maxlength="100">
+          </label>
+          <label>Trạng thái <select id="status-filter"></select></label>
+          <button id="search-submit" type="submit" class="primary">Tìm kiếm</button>
+        </form>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Danh sách">
+          <table><thead id="table-head"></thead><tbody id="table-body"></tbody></table>
+          <p id="empty" class="empty" hidden></p>
+        </div>
+        <footer class="pagination">
+          <button id="previous" type="button" class="secondary">Trang trước</button>
+          <span id="page-label">Trang 1</span>
+          <button id="next" type="button" class="secondary">Trang sau</button>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="details" aria-labelledby="dialog-title">
+    <div class="dialog-header">
+      <h2 id="dialog-title"></h2>
+      <form method="dialog"><button class="secondary" type="submit" aria-label="Đóng hộp thoại">Đóng</button></form>
+    </div>
+    <div id="dialog-content"></div>
+    <p id="dialog-notice" class="notice" role="status"></p>
+    <div id="dialog-actions" class="dialog-actions"></div>
+  </dialog>
+</body>
+</html>

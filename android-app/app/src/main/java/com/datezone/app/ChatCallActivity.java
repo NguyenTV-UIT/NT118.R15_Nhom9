@@ -37,6 +37,9 @@ public class ChatCallActivity extends AppCompatActivity {
     private static final int REQUEST_CALL_PERMISSIONS = 501;
     private static final int REQUEST_CAMERA_TOGGLE = 4102; // xin quyền camera khi bấm bật video giữa cuộc gọi
 
+    /** Thông báo máy chủ trả về (409 CALL_BUSY) khi chính mình còn 1 cuộc gọi đang mở. */
+    private static final String MSG_CALL_BUSY = "Bạn đang trong một cuộc gọi khác";
+    private boolean staleCallCleared;
     private boolean incoming;
     private boolean permissionsResolved;
     private org.json.JSONArray iceServers;
@@ -160,6 +163,20 @@ public class ChatCallActivity extends AppCompatActivity {
         remote = matchId > 0;
         if (remote) api = new com.datezone.app.api.ApiClient(this);
 
+        // Đang có cuộc gọi (đã thu nhỏ) mà bấm gọi tiếp: KHÔNG được đụng vào ActiveCallManager,
+        // nếu không cuộc gọi cũ mất dấu trên máy (thanh "Đang gọi" biến mất) nhưng máy chủ vẫn giữ -> kẹt "đang trong cuộc gọi" mãi.
+        ActiveCallManager active = ActiveCallManager.getInstance();
+        if (remote && callId <= 0 && active.isCallActive()) {
+            if (active.getMatchId() == matchId && active.getCallId() > 0) {
+                callId = active.getCallId(); // gọi lại đúng người đang nói chuyện -> mở lại cuộc gọi hiện tại
+            } else {
+                Toast.makeText(this, "Bạn đang trong cuộc gọi với " + active.getPartnerName()
+                        + ". Hãy kết thúc cuộc gọi đó trước khi gọi người khác", Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+        }
+
         initViews();
         setupCallData();
         setupListeners();
@@ -269,9 +286,31 @@ public class ChatCallActivity extends AppCompatActivity {
                         timerHandler.postDelayed(statusPoll, STATUS_POLL_MS);
                     }
                     @Override public void onError(String message) {
+                        // Máy chủ còn giữ 1 cuộc gọi "mồ côi" mà máy không còn biết tới -> kết thúc nó rồi gọi lại 1 lần
+                        if (!staleCallCleared && message != null && message.startsWith(MSG_CALL_BUSY)) {
+                            staleCallCleared = true;
+                            endStaleCallThenRetry();
+                            return;
+                        }
                         closeRemoteCall(message);
                     }
                 });
+    }
+
+    /** GET /calls/active -> POST /calls/:id/end cho cuộc gọi kẹt trên máy chủ, sau đó gọi lại. */
+    private void endStaleCallThenRetry() {
+        api.request(this, "GET", "calls/active", null, new com.datezone.app.api.ApiClient.Callback() {
+            @Override public void onSuccess(org.json.JSONObject response) throws Exception {
+                org.json.JSONObject stale = response.getJSONObject("data").optJSONObject("call");
+                if (stale == null) { startRemoteCall(); return; }
+                api.request(ChatCallActivity.this, "POST", "calls/" + stale.getLong("id") + "/end", null,
+                        new com.datezone.app.api.ApiClient.Callback() {
+                            @Override public void onSuccess(org.json.JSONObject r) { if (!callClosed) startRemoteCall(); }
+                            @Override public void onError(String m) { closeRemoteCall(m); }
+                        });
+            }
+            @Override public void onError(String message) { closeRemoteCall(message); }
+        });
     }
 
     /** GET /calls/:callId mỗi 2 giây: nhấc máy -> đếm giờ; từ chối / nhỡ / kết thúc -> đóng màn. */

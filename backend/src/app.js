@@ -52,6 +52,18 @@ app.use('/api/meta', metaRoutes);
 app.use('/api/chats', chatRoutes);
 app.use('/api/calls', callRoutes);
 
+const path = require('node:path');
+const adminRoutes = require('./modules/admin/admin.routes');
+// This EC2 instance serves public traffic over HTTP. Admin access uses an SSH tunnel.
+const localAdminOnly = (req, res, next) => {
+  const peer = req.socket.remoteAddress;
+  const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer);
+  if (!loopback || req.get('x-forwarded-for') || req.get('forwarded')) return res.sendStatus(403);
+  next();
+};
+app.use('/api/admin', localAdminOnly, adminRoutes);
+app.use('/admin', localAdminOnly, express.static(path.join(__dirname, '../public/admin')));
+
 app.use(notFound);
 app.use(errorHandler);
 

@@ -58,11 +58,12 @@ public class ProfileObjectActivity extends AppCompatActivity {
         setContentView(R.layout.discovery_activity_profile_object);
 
         View root = findViewById(R.id.profileDetailRoot);
+        View scroll = findViewById(R.id.profileDetailScroll);
         if (root != null) {
             int left = root.getPaddingLeft();
             int top = root.getPaddingTop();
             int right = root.getPaddingRight();
-            int bottom = root.getPaddingBottom();
+            int scrollBottom = scroll != null ? scroll.getPaddingBottom() : 0;
 
             ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
                 Insets bars = insets.getInsets(
@@ -74,8 +75,17 @@ public class ProfileObjectActivity extends AppCompatActivity {
                         left + bars.left,
                         top + bars.top,
                         right + bars.right,
-                        bottom + bars.bottom
+                        0
                 );
+
+                if (scroll != null) {
+                    scroll.setPadding(
+                            scroll.getPaddingLeft(),
+                            scroll.getPaddingTop(),
+                            scroll.getPaddingRight(),
+                            scrollBottom + bars.bottom
+                    );
+                }
 
                 return insets;
             });

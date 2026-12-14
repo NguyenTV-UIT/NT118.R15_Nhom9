@@ -36,6 +36,8 @@ const env = {
     user: required('DB_USER'),
     password: process.env.DB_PASSWORD || '',
     database: required('DB_NAME'),
+    // MySQL 8 (caching_sha2_password) chạy cùng máy, kết nối không TLS -> cho phép lấy RSA public key
+    allowPublicKeyRetrieval: true,
   },
 
   jwt: {
@@ -99,6 +101,8 @@ const env = {
 
   // Swagger UI /api/docs: mặc định chỉ bật khi chạy dev. Server thật muốn mở thì đặt DOCS_ENABLED=true
   docsEnabled: bool(process.env.DOCS_ENABLED, !PRODUCTION),
+  // Web Admin /admin: mặc định chỉ truy cập qua SSH tunnel. ADMIN_PUBLIC=true -> mở qua IP public
+  adminPublic: bool(process.env.ADMIN_PUBLIC, false),
   // Link ảnh chat có chữ ký, hết hạn sau khoảng này (ngày). Lấy lại tin nhắn là có link mới.
   chatMediaUrlDays: Number(process.env.CHAT_MEDIA_URL_DAYS || 7),
 

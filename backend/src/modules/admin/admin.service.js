@@ -71,7 +71,8 @@ async function changeUserStatus(conn, id, status) {
   }
   if (user.status === status) return;
   await conn.query('UPDATE users SET status = ? WHERE id = CAST(? AS UNSIGNED)', [status, id]);
-  if (status === 'banned') {
+  // Khóa hoặc xóa đều thu hồi mọi phiên đăng nhập
+  if (status === 'banned' || status === 'deleted') {
     await conn.query('UPDATE sessions SET revoked_at = UTC_TIMESTAMP() WHERE user_id = CAST(? AS UNSIGNED) AND revoked_at IS NULL', [id]);
     await conn.query('UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = CAST(? AS UNSIGNED) AND revoked_at IS NULL', [id]);
   }
@@ -79,7 +80,7 @@ async function changeUserStatus(conn, id, status) {
 
 exports.updateUser = async (id, status) => {
   await db.transaction((conn) => changeUserStatus(conn, id, status));
-  if (status === 'banned') hub.disconnectUser(Number(id));
+  if (status === 'banned' || status === 'deleted') hub.disconnectUser(Number(id));
   return { id, status };
 };
 
@@ -97,4 +98,36 @@ exports.updateReport = async (id, { status, banUser }) => {
   });
   if (bannedUserId) hub.disconnectUser(Number(bannedUserId));
   return { id, status, bannedUserId };
+};
+
+// ===== Sở thích (danh mục interests) =====
+const duplicateName = (err) => {
+  if (err && err.code === 'ER_DUP_ENTRY') throw ApiError.conflict('Sở thích này đã tồn tại.');
+  throw err;
+};
+
+exports.interests = ({ q, page }) => list(`
+  SELECT i.id, i.name, COUNT(ui.user_id) AS userCount
+  FROM interests i LEFT JOIN user_interests ui ON ui.interest_id = i.id
+  ${q ? 'WHERE LOCATE(?, i.name) > 0' : ''}
+  GROUP BY i.id, i.name
+  ORDER BY i.name, i.id
+`, q ? [q] : [], page);
+
+exports.createInterest = async (name) => {
+  const result = await db.query('INSERT INTO interests (name) VALUES (?)', [name]).catch(duplicateName);
+  return { id: result.insertId, name };
+};
+
+exports.updateInterest = async (id, name) => {
+  const result = await db.query('UPDATE interests SET name = ? WHERE id = ?', [name, Number(id)]).catch(duplicateName);
+  if (!result.affectedRows) throw ApiError.notFound('Không tìm thấy sở thích.');
+  return { id: Number(id), name };
+};
+
+// user_interests có ON DELETE CASCADE nên người dùng đang chọn sở thích này sẽ tự được gỡ ra
+exports.deleteInterest = async (id) => {
+  const result = await db.query('DELETE FROM interests WHERE id = ?', [Number(id)]);
+  if (!result.affectedRows) throw ApiError.notFound('Không tìm thấy sở thích.');
+  return { id: Number(id) };
 };

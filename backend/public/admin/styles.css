@@ -90,3 +90,5 @@ dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
   #logout { align-self: start; }
   .metrics { grid-template-columns: 1fr; }
 }
+.tag.deleted { color: #5b6474; background: #e6e8ec; }
+#dialog-content > input { margin-top: .3rem; }

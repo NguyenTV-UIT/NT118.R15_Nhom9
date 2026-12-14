@@ -5,7 +5,7 @@ const loginForm = byId('login-form');
 const statusFilter = byId('status-filter');
 const dialog = byId('details');
 const labels = {
-  overview: 'Tổng quan', reports: 'Báo cáo', users: 'Người dùng',
+  overview: 'Tổng quan', reports: 'Báo cáo', users: 'Người dùng', interests: 'Sở thích',
   all: 'Tất cả', pending: 'Chờ xử lý', reviewed: 'Đã xử lý', dismissed: 'Đã bỏ qua',
   active: 'Hoạt động', banned: 'Đã khóa', deleted: 'Đã xóa',
 };
@@ -169,9 +169,14 @@ function showView(nextView) {
   byId('view-title').textContent = labels[view];
   byId('overview').hidden = view !== 'overview';
   byId('listing').hidden = view === 'overview';
-  byId('search-field').hidden = view !== 'users';
+  const interests = view === 'interests';
+  byId('search-field').hidden = view !== 'users' && !interests;
+  byId('search-label').textContent = interests ? 'Tìm sở thích' : 'Tìm người dùng';
+  byId('user-search').placeholder = interests ? 'Tên sở thích' : 'Tên hoặc email';
   byId('user-search').value = '';
-  byId('search-submit').textContent = view === 'users' ? 'Tìm kiếm' : 'Lọc báo cáo';
+  byId('status-field').hidden = interests;
+  byId('add-interest').hidden = !interests;
+  byId('search-submit').textContent = view === 'reports' ? 'Lọc báo cáo' : 'Tìm kiếm';
   statusFilter.replaceChildren();
   const statuses = view === 'reports' ? ['pending', 'reviewed', 'dismissed', 'all'] : ['all', 'active', 'banned', 'deleted'];
   for (const status of statuses) statusFilter.add(new Option(labels[status], status));
@@ -208,7 +213,31 @@ function displayName(name, id) {
   return name || 'Tài khoản #' + id;
 }
 
+function showInterestTable(items) {
+  const header = element('tr');
+  for (const label of ['Sở thích', 'Số người đang chọn', 'Thao tác']) {
+    const cell = element('th', label);
+    cell.scope = 'col';
+    header.append(cell);
+  }
+  byId('table-head').replaceChildren(header);
+  const rows = document.createDocumentFragment();
+  for (const item of items) {
+    const row = element('tr');
+    row.append(element('td', item.name), element('td', numberFormat.format(item.userCount)));
+    const controls = element('td');
+    controls.append(
+      action('Sửa', () => interestForm(item)), ' ',
+      action('Xóa', () => confirmDeleteInterest(item), 'danger'),
+    );
+    row.append(controls);
+    rows.append(row);
+  }
+  byId('table-body').replaceChildren(rows);
+}
+
 function showTable(items) {
+  if (view === 'interests') return showInterestTable(items);
   const reports = view === 'reports';
   const columns = reports
     ? ['Báo cáo', 'Người bị báo cáo', 'Lý do', 'Ngày gửi', 'Trạng thái', 'Thao tác']
@@ -233,7 +262,10 @@ function showTable(items) {
     const controls = element('td');
     if (reports) controls.append(action('Xem chi tiết', () => openReport(item.id)));
     else if (item.status !== 'deleted') {
-      controls.append(action(item.status === 'active' ? 'Khóa' : 'Mở khóa', () => confirmUser(item)));
+      controls.append(
+        action(item.status === 'active' ? 'Khóa' : 'Mở khóa', () => confirmUser(item)), ' ',
+        action('Xóa', () => confirmDeleteUser(item), 'danger'),
+      );
     } else controls.textContent = '—';
     row.append(status, controls);
     rows.append(row);
@@ -259,8 +291,9 @@ async function loadView() {
       byId('count-reports').textContent = numberFormat.format(stats.pendingReports);
     } else {
       showTable([]);
-      const params = new URLSearchParams({ status: filters.status, page });
-      if (view === 'users') params.set('q', filters.q);
+      const params = new URLSearchParams({ page });
+      if (view !== 'interests') params.set('status', filters.status);
+      if (view !== 'reports') params.set('q', filters.q);
       const data = await adminApi(view + '?' + params);
       if (version !== requestVersion) return;
       if (data.items.length === 0 && page > 1) {
@@ -268,7 +301,9 @@ async function loadView() {
         return loadView();
       }
       showTable(data.items);
-      byId('empty').textContent = view === 'reports' ? 'Không có báo cáo phù hợp.' : 'Không tìm thấy người dùng phù hợp.';
+      byId('empty').textContent = {
+        reports: 'Không có báo cáo phù hợp.', users: 'Không tìm thấy người dùng phù hợp.', interests: 'Không tìm thấy sở thích phù hợp.',
+      }[view];
       byId('empty').hidden = data.items.length > 0;
       byId('previous').disabled = page <= 1;
       byId('next').disabled = !data.hasNext;
@@ -289,21 +324,21 @@ function openDialog(title) {
   return version;
 }
 
-async function modify(path, body, message) {
+async function modify(path, body, message, method = 'PATCH') {
   const version = detailVersion;
   const buttons = [...dialog.querySelectorAll('button')];
   dialog.dataset.busy = 'true';
   for (const button of buttons) button.disabled = true;
   setNotice('dialog-notice', 'Đang lưu…');
   try {
-    await adminApi(path, { method: 'PATCH', body });
+    await adminApi(path, { method, body });
     if (version !== detailVersion) return;
     dialog.close();
     await loadView();
     if (tokens && !byId('workspace-notice').textContent) setNotice('workspace-notice', message);
   } catch (error) {
     if (version === detailVersion && dialog.open) {
-      setNotice('dialog-notice', error.status === 409 ? error.message + ' Hãy mở lại mục này để xem trạng thái mới.' : error.message, true);
+      setNotice('dialog-notice', error.status === 409 && method === 'PATCH' ? error.message + ' Hãy mở lại mục này để xem trạng thái mới.' : error.message, true);
     }
   } finally {
     delete dialog.dataset.busy;
@@ -368,6 +403,53 @@ function confirmUser(item) {
     byId('dialog-actions').append(action('Mở khóa', () => modify(path, { status: 'active' }, 'Đã mở khóa tài khoản.'), 'primary'));
   }
 }
+
+function confirmDeleteUser(item) {
+  const name = displayName(item.displayName, item.id);
+  openDialog('Xóa tài khoản');
+  byId('dialog-content').textContent = name + ' sẽ bị xóa: không thể đăng nhập lại và mọi phiên đăng nhập bị thu hồi. '
+    + 'Không thể hoàn tác thao tác này trên trang quản trị.';
+  byId('dialog-actions').append(action('Xóa tài khoản',
+    () => modify('users/' + item.id + '/status', { status: 'deleted' }, 'Đã xóa tài khoản.'), 'danger'));
+}
+
+function interestForm(item) {
+  openDialog(item ? 'Sửa sở thích' : 'Thêm sở thích');
+  const label = element('label', 'Tên sở thích');
+  const input = element('input');
+  input.id = 'interest-name';
+  input.maxLength = 50;
+  input.required = true;
+  input.value = item?.name || '';
+  label.htmlFor = input.id;
+  label.style.display = 'block';
+  byId('dialog-content').append(label, input);
+  const save = () => {
+    const name = input.value.trim();
+    if (!name) return setNotice('dialog-notice', 'Tên sở thích không được để trống.', true);
+    return item
+      ? modify('interests/' + item.id, { name }, 'Đã cập nhật sở thích.', 'PUT')
+      : modify('interests', { name }, 'Đã thêm sở thích.', 'POST');
+  };
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      save();
+    }
+  });
+  byId('dialog-actions').append(action(item ? 'Lưu' : 'Thêm', save, 'primary'));
+  input.focus();
+}
+
+function confirmDeleteInterest(item) {
+  openDialog('Xóa sở thích');
+  byId('dialog-content').textContent = 'Xóa "' + item.name + '"? Sở thích này cũng sẽ bị gỡ khỏi hồ sơ của '
+    + numberFormat.format(item.userCount) + ' người dùng đang chọn.';
+  byId('dialog-actions').append(action('Xóa sở thích',
+    () => modify('interests/' + item.id, undefined, 'Đã xóa sở thích.', 'DELETE'), 'danger'));
+}
+
+byId('add-interest').addEventListener('click', () => interestForm());
 
 for (const button of document.querySelectorAll('[data-view]')) {
   button.addEventListener('click', () => showView(button.dataset.view));

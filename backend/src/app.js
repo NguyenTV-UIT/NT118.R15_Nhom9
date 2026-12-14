@@ -21,7 +21,13 @@ const docsRoutes = require('./docs/docs.routes');
 const app = express();
 
 app.set('trust proxy', 1); // chạy sau Nginx trên VPS
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+// Server chạy HTTP bằng IP (chưa có HTTPS): bỏ upgrade-insecure-requests và HSTS của helmet,
+// nếu không trình duyệt sẽ đổi CSS/JS/ảnh của Web Admin sang https:// và tải hỏng.
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  contentSecurityPolicy: { useDefaults: true, directives: { upgradeInsecureRequests: null } },
+  strictTransportSecurity: false,
+}));
 app.use(cors({ origin: env.corsOrigins.includes('*') ? true : env.corsOrigins }));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan(env.isProduction ? 'combined' : 'dev'));

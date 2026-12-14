@@ -21,4 +21,13 @@ exports.reportStatus = z.object({
   path: ['banUser'],
   message: 'Chỉ khóa tài khoản khi đánh dấu báo cáo đã xử lý.',
 });
-exports.userStatus = z.object({ status: z.enum(['active', 'banned']) });
+exports.userStatus = z.object({ status: z.enum(['active', 'banned', 'deleted']) });
+
+// interests.id là INT UNSIGNED
+const interestId = z.string().regex(/^[1-9]\d{0,9}$/).refine((value) => Number(value) <= 4294967295);
+exports.interestId = z.object({ id: interestId });
+exports.interests = z.object({
+  page,
+  q: z.string().trim().max(50).default(''),
+});
+exports.interestBody = z.object({ name: z.string().trim().min(1, 'Tên sở thích không được để trống.').max(50) });

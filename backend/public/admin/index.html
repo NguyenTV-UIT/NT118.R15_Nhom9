@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DateZone · Quản trị</title>
   <link rel="icon" type="image/png" sizes="128x128" href="./datezone-logo.png">
-  <link rel="stylesheet" href="./styles.css?v=datezone-brand">
-  <script src="./admin.js" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=datezone-interests">
+  <script src="./admin.js?v=interests" defer></script>
 </head>
 <body>
   <main id="login" class="login">
@@ -43,6 +43,7 @@
         <button type="button" data-view="overview" aria-current="page">Tổng quan</button>
         <button type="button" data-view="reports">Báo cáo</button>
         <button type="button" data-view="users">Người dùng</button>
+        <button type="button" data-view="interests">Sở thích</button>
       </nav>
       <button id="logout" type="button" class="quiet">Đăng xuất</button>
     </aside>
@@ -62,11 +63,12 @@
       </section>
       <section id="listing" class="panel" aria-labelledby="view-title" hidden>
         <form id="filters" class="filters">
-          <label id="search-field">Tìm người dùng
+          <label id="search-field"><span id="search-label">Tìm người dùng</span>
             <input id="user-search" type="search" placeholder="Tên hoặc email" maxlength="100">
           </label>
-          <label>Trạng thái <select id="status-filter"></select></label>
+          <label id="status-field">Trạng thái <select id="status-filter"></select></label>
           <button id="search-submit" type="submit" class="primary">Tìm kiếm</button>
+          <button id="add-interest" type="button" class="secondary" hidden>Thêm sở thích</button>
         </form>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Danh sách">
           <table><thead id="table-head"></thead><tbody id="table-body"></tbody></table>

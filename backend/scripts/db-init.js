@@ -15,6 +15,7 @@ async function main() {
     port: env.db.port,
     user: env.db.user,
     password: env.db.password,
+    allowPublicKeyRetrieval: true,
     multipleStatements: true,
     charset: 'utf8mb4',
   });

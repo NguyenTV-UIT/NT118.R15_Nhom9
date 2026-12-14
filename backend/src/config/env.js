@@ -36,6 +36,8 @@ const env = {
     user: required('DB_USER'),
     password: process.env.DB_PASSWORD || '',
     database: required('DB_NAME'),
+    // MySQL 8 (caching_sha2_password) chạy cùng máy, kết nối không TLS -> cho phép lấy RSA public key
+    allowPublicKeyRetrieval: true,
   },
 
   jwt: {

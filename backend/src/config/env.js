@@ -101,6 +101,8 @@ const env = {
 
   // Swagger UI /api/docs: mặc định chỉ bật khi chạy dev. Server thật muốn mở thì đặt DOCS_ENABLED=true
   docsEnabled: bool(process.env.DOCS_ENABLED, !PRODUCTION),
+  // Web Admin /admin: mặc định chỉ truy cập qua SSH tunnel. ADMIN_PUBLIC=true -> mở qua IP public
+  adminPublic: bool(process.env.ADMIN_PUBLIC, false),
   // Link ảnh chat có chữ ký, hết hạn sau khoảng này (ngày). Lấy lại tin nhắn là có link mới.
   chatMediaUrlDays: Number(process.env.CHAT_MEDIA_URL_DAYS || 7),
 

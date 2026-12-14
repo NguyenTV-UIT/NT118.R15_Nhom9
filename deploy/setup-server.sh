@@ -112,8 +112,10 @@ CORS_ORIGINS=*
 
 # Bảo mật: KHÔNG trả mã OTP trong response (devOtp) trên server thật
 OTP_DEV_MODE=false
-# Swagger /api/docs: tắt trên server thật (đặt true khi cần test API)
-DOCS_ENABLED=false
+# Swagger /api/docs: bật để test API qua http://<IP>/api/docs (đặt false để tắt)
+DOCS_ENABLED=true
+# Web Admin: true = mở qua http://<IP>/admin (vẫn cần đăng nhập tài khoản admin); false = chỉ qua SSH tunnel
+ADMIN_PUBLIC=true
 
 # Email OTP (quên mật khẩu, đăng ký): smtp = gửi thật. Điền SMTP_USER / SMTP_PASS (Gmail App Password) rồi pm2 restart
 MAIL_PROVIDER=smtp
@@ -174,6 +176,8 @@ PUBLIC_URL=$(grep -E '^PUBLIC_BASE_URL=' "$ENV_FILE" | cut -d= -f2-)
 if curl -fsS "http://127.0.0.1/api/health" >/dev/null; then
   log "HOÀN TẤT! API đang chạy tại: $PUBLIC_URL/api/"
   echo "   Kiểm tra:    $PUBLIC_URL/api/health"
+  echo "   Swagger:     $PUBLIC_URL/api/docs"
+  echo "   Web Admin:   $PUBLIC_URL/admin  (admin@datingapp.local)"
   echo "   Xem log:     pm2 logs $PM2_NAME"
   echo "   Deploy lại:  bash deploy/deploy.sh"
   echo

@@ -54,8 +54,10 @@ app.use('/api/calls', callRoutes);
 
 const path = require('node:path');
 const adminRoutes = require('./modules/admin/admin.routes');
-// This EC2 instance serves public traffic over HTTP. Admin access uses an SSH tunnel.
+// Mặc định Web Admin chỉ mở từ chính server (SSH tunnel). ADMIN_PUBLIC=true -> mở qua http://<IP>/admin
+// (API admin vẫn bắt buộc đăng nhập tài khoản role admin).
 const localAdminOnly = (req, res, next) => {
+  if (env.adminPublic) return next();
   const peer = req.socket.remoteAddress;
   const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer);
   if (!loopback || req.get('x-forwarded-for') || req.get('forwarded')) return res.sendStatus(403);
